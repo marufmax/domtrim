@@ -38,6 +38,9 @@ build:windows:
 build:macos:
   stage: build
   tags: [macos]
+  before_script:
+    - export HOME="/Users/maruf"
+    - source "$HOME/.cargo/env"
   script:
     - npm ci
     - npm run tauri build
