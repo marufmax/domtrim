@@ -14,6 +14,11 @@ stages:
 
 variables:
   PKG_REGISTRY_URL: "${CI_API_V4_URL}/projects/${CI_PROJECT_ID}/packages/generic/domtrim/${CI_COMMIT_TAG}"
+  # GitLab.com now blocks HTTP(S) git access for this group, but the runner's
+  # built-in source fetch only knows how to clone via CI_JOB_TOKEN over
+  # HTTPS. GIT_STRATEGY: none skips that fetch; each build job clones over
+  # SSH itself in before_script using the runner machine's own trusted key.
+  GIT_STRATEGY: none
 
 workflow:
   rules:
@@ -23,6 +28,8 @@ build:windows:
   stage: build
   tags: [windows]
   before_script:
+    - if (Test-Path *) { Get-ChildItem -Force | Remove-Item -Recurse -Force }
+    - git clone --depth 20 --branch "$env:CI_COMMIT_TAG" git@gitlab.com:MarufAlom1/domtrim.git .
     - rustup default stable
   script:
     - npm ci
@@ -41,6 +48,8 @@ build:macos:
   before_script:
     - export HOME="/Users/maruf"
     - source "$HOME/.cargo/env"
+    - find . -mindepth 1 -delete
+    - git clone --depth 20 --branch "$CI_COMMIT_TAG" git@gitlab.com:MarufAlom1/domtrim.git .
   script:
     - npm ci
     - npm run tauri build

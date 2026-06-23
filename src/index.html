@@ -492,6 +492,7 @@ let lastRawHTML     = '';
 let lastTree        = null;
 let lastCandidates  = [];
 let lastPageType    = 'unknown';
+let lastDocTitle    = '';
 let selCandidateIdx = 0;
 let lastSummary     = '';
 let lastSummaryHtml = '';
@@ -551,6 +552,7 @@ function runPipeline(){
     }
   }
 
+  lastDocTitle = (doc.querySelector('title')?.textContent || '').trim();
   lastStructured = extractStructuredData(doc);
   const root = cleanDocument(doc, {strip: optStrip, hidden: optHidden});
   const tree = buildTree(root, optCollapse);
@@ -651,7 +653,7 @@ function renderStatusBar(){
   document.getElementById('sbReduction').textContent = pct ? `(−${pct}%)` : '';
   document.getElementById('sbCounts').innerHTML =
     `<b>${fCount}</b>&nbsp;fields&nbsp;·&nbsp;<b>${lastRepeat?1:0}</b>&nbsp;patterns&nbsp;·&nbsp;<b>${fCount}</b>&nbsp;selectors`;
-  document.getElementById('tbPageType').textContent = lastPageType;
+  document.getElementById('tbPageType').textContent = lastDocTitle || lastPageType;
   document.getElementById('tbPageType').classList.add('has-data');
 }
 
