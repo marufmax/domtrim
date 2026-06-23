@@ -32,7 +32,15 @@ function estimateTokens(str){ return Math.round((str||'').length / 4); }
 function truncate(str, n){ str = str||''; return str.length>n ? str.slice(0,n)+'…' : str; }
 function escapeHtml(str){ return (str||'').replace(/[&<>"']/g, c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
 function cssEscape(s){ return window.CSS && CSS.escape ? CSS.escape(s) : s.replace(/([^a-zA-Z0-9_-])/g,'\\$1'); }
-function getClasses(el){ return (el.className||'').toString().split(/\s+/).filter(Boolean); }
+// el.className is an SVGAnimatedString (not a string) on SVG-namespace
+// elements (<svg>, <circle>, <path>, ...) — .toString() on that yields the
+// literal "[object SVGAnimatedString]", which then gets treated as two real
+// class names. el.classList is a DOMTokenList on every element type and
+// doesn't have this quirk.
+function getClasses(el){
+  if (el.classList) return Array.from(el.classList);
+  return (el.className||'').toString().split(/\s+/).filter(Boolean);
+}
 
 // ---------------------------------------------------------------------------
 // Tier -1 — view-source / devtools-export detection (must run BEFORE
@@ -329,7 +337,13 @@ function childShape(node){
   }).join(',');
 }
 function fingerprint(node){
-  return node.tag + '|' + node.classes.slice().sort().join('.') + '|' + childShape(node);
+  // Deliberately excludes the node's own class list: a row whose only
+  // difference from its siblings is a status/color class (e.g.
+  // border-red-500 on an "ongoing" incident vs border-green-500 on
+  // "resolved" ones) would otherwise never fingerprint-match, leaving a
+  // real repeating list undetected. childShape already protects against
+  // the different-row-types-sharing-a-wrapper-class case described above.
+  return node.tag + '|' + childShape(node);
 }
 
 function groupChildrenForRepeats(children, groupMin){

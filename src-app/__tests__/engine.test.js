@@ -3,6 +3,7 @@ import {
   cleanDocument, buildTree, scoreTree,
   serializeDSL, serializeHTML, serializeBody,
   buildSelectorCandidates, detectPageType, findROICandidates,
+  detectDominantRepeat,
 } from '../engine.js';
 
 function parse(html){
@@ -107,6 +108,41 @@ describe('buildSelectorCandidates', () => {
     const {primary} = buildSelectorCandidates(el);
     expect(primary.selector).toBe('div.card.vip');
     expect(primary.stability).toBe('medium');
+  });
+
+  // Regression: el.className on SVG-namespace elements (<svg>, <circle>,
+  // <path>, ...) is an SVGAnimatedString, not a string — .toString() on it
+  // returns the literal "[object SVGAnimatedString]", which used to get
+  // split into two fake "classes" and corrupt every selector/label that
+  // touched an SVG icon (extremely common — most icon sets are inline SVG).
+  test('does not produce garbage classes for SVG elements', () => {
+    const doc = parse('<svg class="lucide lucide-dot"><circle cx="1" cy="1" r="1"></circle></svg>');
+    const svg = doc.querySelector('svg');
+    const circle = doc.querySelector('circle');
+    expect(buildSelectorCandidates(svg).primary.selector).not.toContain('SVGAnimatedString');
+    expect(buildSelectorCandidates(svg).primary.selector).toBe('svg.lucide.lucide-dot');
+    expect(buildSelectorCandidates(circle).primary.selector).not.toContain('SVGAnimatedString');
+  });
+});
+
+describe('detectDominantRepeat with status-color rows (regression)', () => {
+  // Regression: fingerprinting used to include the row's own full class
+  // list, so rows that are structurally identical except for a status/color
+  // class (e.g. border-red-500 on one "ongoing" incident vs
+  // border-green-500 on five "resolved" ones) never fingerprint-matched —
+  // a real repeating list silently reported zero repeating_structures.
+  test('rows differing only by a status-color class still group together', () => {
+    const row = (color) => `
+      <div class="flex border-l-4 border-${color}-500">
+        <div class="flex"><div class="rounded-full bg-${color}-500"></div><div class="font-semibold">Incident title</div></div>
+        <div><a class="text-primary" href="https://status.example/x">Details</a></div>
+      </div>`;
+    const body = buildRoi(`<div>${row('red')}${row('green')}${row('green')}${row('green')}${row('green')}${row('green')}</div>`, {collapse:true});
+    const repeat = detectDominantRepeat(body.children[0], 4);
+    expect(repeat).not.toBeNull();
+    // fingerprint now ignores the row's own class, so structurally identical
+    // rows group regardless of status color — all 6 are one repeat group
+    expect(repeat.occurrences).toBe(6);
   });
 });
 
