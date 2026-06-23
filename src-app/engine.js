@@ -566,6 +566,34 @@ function buildNthPath(el, depth){
   }
   return parts.join(' > ');
 }
+// A class/role/aria-label selector is only useful as a PRIMARY selector if it
+// actually picks out this one element — a list of sibling action buttons that
+// differ only by their text (e.g. a "Manage Open Houses" button next to
+// "Manage Photos", both `button.list-group-item.list-group-item-action`)
+// otherwise all resolve to the exact same selector, so clicking by selector
+// silently hits whichever one happens to match first. nth-of-type pins down
+// this element's position among same-tag siblings (ignoring class), so
+// appending it disambiguates regardless of which classes collided.
+function nthOfTypeIndex(el){
+  const parent = el.parentElement;
+  if (!parent) return 1;
+  let idx = 0;
+  for (const sib of parent.children){
+    if (sib.tagName === el.tagName){
+      idx++;
+      if (sib === el) return idx;
+    }
+  }
+  return idx || 1;
+}
+function disambiguate(selector, el){
+  const doc = el.ownerDocument;
+  if (!doc) return selector;
+  try {
+    if (doc.querySelectorAll(selector).length <= 1) return selector;
+  } catch(e){ return selector; }
+  return `${selector}:nth-of-type(${nthOfTypeIndex(el)})`;
+}
 function buildSelectorCandidates(el){
   const candidates = [];
   if (el.id) candidates.push({selector:'#'+cssEscape(el.id), stability:'high'});
@@ -577,13 +605,13 @@ function buildSelectorCandidates(el){
   const allClasses = getClasses(el);
   const stable = allClasses.filter(c=>!isHashedClass(c));
   const generated = allClasses.filter(isHashedClass);
-  if (stable.length) candidates.push({selector: el.tagName.toLowerCase()+'.'+stable.slice(0,2).join('.'), stability:'medium'});
+  if (stable.length) candidates.push({selector: disambiguate(el.tagName.toLowerCase()+'.'+stable.slice(0,2).join('.'), el), stability:'medium'});
   const role = el.getAttribute('role');
-  if (role) candidates.push({selector:`[role="${role}"]`, stability:'medium'});
+  if (role) candidates.push({selector: disambiguate(`[role="${role}"]`, el), stability:'medium'});
   const ariaLabel = el.getAttribute('aria-label');
-  if (ariaLabel) candidates.push({selector:`[aria-label*="${truncate(ariaLabel,20)}"]`, stability:'medium'});
+  if (ariaLabel) candidates.push({selector: disambiguate(`[aria-label*="${truncate(ariaLabel,20)}"]`, el), stability:'medium'});
   // generated classes are a last-resort fallback, not deleted — some sites have nothing else
-  if (generated.length) candidates.push({selector: el.tagName.toLowerCase()+'.'+generated.slice(0,1).join('.'), stability:'low'});
+  if (generated.length) candidates.push({selector: disambiguate(el.tagName.toLowerCase()+'.'+generated.slice(0,1).join('.'), el), stability:'low'});
   candidates.push({selector: buildNthPath(el), stability:'low'});
   const seen = new Set();
   const unique = candidates.filter(c=>{ if (seen.has(c.selector)) return false; seen.add(c.selector); return true; });
