@@ -22,6 +22,8 @@ workflow:
 build:windows:
   stage: build
   tags: [windows]
+  before_script:
+    - rustup default stable
   script:
     - npm ci
     - npm run tauri build
