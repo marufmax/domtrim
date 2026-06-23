@@ -1,11 +1,3 @@
-'use strict';
-/**
- * DOMTrim Analysis Engine
- * Pure DOM-analysis pipeline. No references to the UI document.
- * Loaded as a plain <script> before app.js; exposes window.DOMTrimEngine.
- */
-window.DOMTrimEngine = (function(){
-
 // ---------------------------------------------------------------------------
 // Config
 // ---------------------------------------------------------------------------
@@ -878,6 +870,17 @@ function serializeHTML(node, depth, groupMin){
   return html;
 }
 
+// serializeDSL/serializeHTML only walk element children — a leaf node (e.g.
+// a bare <code>/<p> with just text, no child elements) always serializes to
+// '' in both formats. Fall back to the node's own tag+text so leaf ROIs/
+// sections still show their content instead of a blank dom_snapshot.
+function serializeBody(node, groupMin, htmlMode){
+  if (node.children.length) return htmlMode ? serializeHTML(node, 0, groupMin) : serializeDSL(node, 0, groupMin);
+  if (!node.ownText && !node.fullText) return '';
+  const text = node.ownText || node.fullText;
+  return htmlMode ? `${openTag(node)}${escapeHtml(text)}</${node.tag}>` : nodeLabel(node);
+}
+
 // ---------------------------------------------------------------------------
 // Section map — for multi_section pages (dashboards), summarize every
 // candidate region as a one-line entry instead of fully expanding just one,
@@ -913,7 +916,7 @@ function buildSectionMap(nodes, groupMin, htmlMode){
     const tableFacts = detectTableFacts(sampleNode);
     mergeTableFacts(fields, tableFacts);
     const formFields = collectFormFields(node);
-    const body = htmlMode ? serializeHTML(node, 0, groupMin) : serializeDSL(node, 0, groupMin);
+    const body = serializeBody(node, groupMin, htmlMode);
 
     const skip = repeatMemberEls(repeat);
     const title = extractTitle(node, skip);
@@ -1029,7 +1032,7 @@ function collectAllPatterns(node, groupMin){
 // ---------------------------------------------------------------------------
 // Public API
 // ---------------------------------------------------------------------------
-return {
+export {
   estimateTokens,
   truncate,
   escapeHtml,
@@ -1061,7 +1064,6 @@ return {
   collectNavigation,
   serializeDSL,
   serializeHTML,
+  serializeBody,
   assembleSummary,
 };
-
-})();

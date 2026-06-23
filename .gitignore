@@ -12,6 +12,7 @@ dist
 dist-ssr
 *.local
 src/vendor
+src/app.bundle.js
 
 # Editor directories and files
 .vscode/*

@@ -5,8 +5,8 @@
   "identifier": "com.domtrim.desktop",
   "build": {
     "frontendDist": "../src",
-    "beforeDevCommand": "npm run build:vendor",
-    "beforeBuildCommand": "npm run build:vendor"
+    "beforeDevCommand": "npm run build:frontend",
+    "beforeBuildCommand": "npm run build:frontend"
   },
   "app": {
     "withGlobalTauri": true,
