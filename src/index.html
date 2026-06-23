@@ -383,6 +383,7 @@
         <div class="ph ph-flush">
           <div class="ph-tabs">
             <button class="ph-tab active" data-view="dsl">AI payload</button>
+            <button class="ph-tab" data-view="html">HTML</button>
             <button class="ph-tab" data-view="markdown">Markdown</button>
             <button class="ph-tab" data-view="json">JSON</button>
           </div>
@@ -465,10 +466,6 @@
       <div class="sset-glbl">Appearance</div>
       <div class="sset-row"><label for="optLightMode">Light mode</label><label class="switch"><input type="checkbox" id="optLightMode"><span class="switch-ui"></span></label></div>
     </div>
-    <div class="sset-group">
-      <div class="sset-glbl">Output</div>
-      <div class="sset-row"><label for="optHtmlMode">HTML output (vs DSL)</label><label class="switch"><input type="checkbox" id="optHtmlMode"><span class="switch-ui"></span></label></div>
-    </div>
   </div>
 </div>
 
@@ -497,6 +494,7 @@ let lastCandidates  = [];
 let lastPageType    = 'unknown';
 let selCandidateIdx = 0;
 let lastSummary     = '';
+let lastSummaryHtml = '';
 let lastFields      = {};
 let lastTableFacts  = [];
 let lastStructured  = [];
@@ -534,7 +532,6 @@ function runPipeline(){
   const optStrip    = document.getElementById('optStrip').checked;
   const optHidden   = document.getElementById('optHidden').checked;
   const optCollapse = document.getElementById('optCollapse').checked;
-  const optHtmlMode = document.getElementById('optHtmlMode').checked;
 
   const parser = new DOMParser();
   let doc = parser.parseFromString(lastRawHTML, 'text/html');
@@ -567,14 +564,13 @@ function runPipeline(){
   lastMultiSectionRoot = findMultiSectionRoot(tree, groupMin);
   lastPageType    = detectPageType(tree, groupMin, lastCandidates, lastMultiSectionRoot);
   selCandidateIdx = 0;
-  computeForSelection(groupMin, optHtmlMode);
+  computeForSelection(groupMin);
   showWorkspace();
   renderAllPanels();
 }
 
-function computeForSelection(groupMin, htmlMode){
+function computeForSelection(groupMin){
   const gm = groupMin != null ? groupMin : (parseInt(document.getElementById('optGroupMin').value,10)||4);
-  const hm = htmlMode != null ? htmlMode : document.getElementById('optHtmlMode').checked;
   const candidate = lastCandidates[selCandidateIdx] || lastCandidates[0];
   const roi = candidate.node;
   lastRepeat = detectDominantRepeat(roi, gm);
@@ -584,20 +580,21 @@ function computeForSelection(groupMin, htmlMode){
   lastTableFacts = detectTableFacts(fsn);
   mergeTableFacts(lastFields, lastTableFacts);
   lastFormFields = collectFormFields(roi);
-  const body = hm ? serializeHTML(roi,0,gm) : serializeDSL(roi,0,gm);
   const sections = (lastPageType === 'multi_section' && lastMultiSectionRoot) ? buildSectionMap(lastMultiSectionRoot.qualifying, gm) : null;
   const sourceNote = lastReconstructedHTML
     ? `view-source export detected — reconstructed ${lastSourceViewerInfo.lineContentCount.toLocaleString()} source lines into the original page before analysis`
     : null;
   const skip = repeatMemberEls(lastRepeat);
-  lastSummary = assembleSummary({
+  const common = {
     pageType: lastPageType,
     roiSelector: buildSelectorCandidates(roi.el).primary.selector,
     fields: lastFields, repeat: lastRepeat,
-    tableFacts: lastTableFacts, formFields: lastFormFields, body, sections, sourceNote,
+    tableFacts: lastTableFacts, formFields: lastFormFields, sections, sourceNote,
     title: extractTitle(roi, skip), icon: extractIcon(roi, skip),
     actions: collectActions(roi, skip), entities: collectEntities(roi, skip), navigation: collectNavigation(roi, skip)
-  });
+  };
+  lastSummary = assembleSummary({...common, body: serializeDSL(roi,0,gm)});
+  lastSummaryHtml = assembleSummary({...common, body: serializeHTML(roi,0,gm)});
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -919,7 +916,7 @@ function renderStructurePanel(){
     row.addEventListener('click',()=>{
       selCandidateIdx=parseInt(row.dataset.idx,10);
       const gm=parseInt(document.getElementById('optGroupMin').value,10)||4;
-      computeForSelection(gm,null);
+      computeForSelection(gm);
       renderAllPanels();
     });
   });
@@ -943,6 +940,7 @@ function buildMarkdownPayload(){
 function currentPayloadContent(){
   if(payloadView==='markdown') return buildMarkdownPayload();
   if(payloadView==='json') return buildJSONPayload();
+  if(payloadView==='html') return lastSummaryHtml;
   return lastSummary;
 }
 function lineNumbers(text){
@@ -960,16 +958,54 @@ function renderPayloadPanel(){
 function renderPayloadBanner(){
   const banner=document.getElementById('payloadBanner');
   if(!lastBeforeTokens){ banner.classList.add('empty'); banner.innerHTML=''; return; }
-  const afterTokens=estimateTokens(lastSummary);
+  const afterTokens=estimateTokens(currentPayloadContent());
   const pct=Math.round((1-afterTokens/lastBeforeTokens)*100);
   banner.classList.remove('empty');
   banner.innerHTML=`<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="19 12 12 19 5 12"/><line x1="12" y1="19" x2="12" y2="5"/></svg>`+
     `<span>~${lastBeforeTokens.toLocaleString()} to ~${afterTokens.toLocaleString()} tokens · ${pct>0?'-'+pct+'%':pct+'%'}</span>`;
 }
+// Virtual scroll for the source view: a 120k-line paste used to dump the
+// whole file into two <pre> text nodes and freeze layout. Only the lines
+// in (and just around) the viewport get rendered; padding on the <pre>
+// stands in for the skipped lines so the scrollbar size/position stays correct.
+let srcLines=null, srcLinesRef=null, srcLineH=18;
+function measureLineHeight(){
+  return parseFloat(getComputedStyle(document.getElementById('sourceContent')).lineHeight)||18;
+}
+function renderSourceVisible(){
+  if(!srcLines) return;
+  const body=document.querySelector('#panel-source .panel-body');
+  const total=srcLines.length;
+  const buffer=30;
+  const start=Math.max(0, Math.floor(body.scrollTop/srcLineH)-buffer);
+  const visibleCount=Math.ceil((body.clientHeight||600)/srcLineH)+buffer*2;
+  const end=Math.min(total, start+visibleCount);
+  document.getElementById('sourceContent').textContent=srcLines.slice(start,end).join('\n');
+  document.getElementById('sourceLines').textContent=lineNumbers2(start+1,end);
+  const topPad=start*srcLineH, bottomPad=(total-end)*srcLineH;
+  [document.getElementById('sourceContent'),document.getElementById('sourceLines')].forEach(el=>{
+    el.style.paddingTop=(14+topPad)+'px';
+    el.style.paddingBottom=(14+bottomPad)+'px';
+  });
+}
+function lineNumbers2(from,to){
+  const out=new Array(Math.max(0,to-from+1));
+  for(let i=from;i<=to;i++) out[i-from]=i;
+  return out.join('\n');
+}
+document.querySelector('#panel-source .panel-body').addEventListener('scroll',(()=>{
+  let raf=null;
+  return ()=>{ if(raf) return; raf=requestAnimationFrame(()=>{ raf=null; renderSourceVisible(); }); };
+})());
 function renderSourcePanel(){
   const content = lastReconstructedHTML || lastRawHTML;
-  document.getElementById('sourceContent').textContent=content;
-  document.getElementById('sourceLines').textContent=lineNumbers(content);
+  if (content !== srcLinesRef){
+    srcLinesRef=content;
+    srcLines=content.split('\n');
+    srcLineH=measureLineHeight();
+    document.querySelector('#panel-source .panel-body').scrollTop=0;
+  }
+  renderSourceVisible();
   const banner=document.getElementById('sourceBanner');
   if(lastReconstructedHTML){
     banner.classList.remove('empty');
@@ -1061,10 +1097,12 @@ function switchTool(name){
   document.querySelectorAll('.sb-tool[data-tool]').forEach(t=>t.classList.toggle('active',t.dataset.tool===name));
   document.querySelectorAll('.panel').forEach(p=>p.classList.toggle('active',p.id==='panel-'+name));
   const isPayload=name==='payload';
+  document.getElementById('inspector').style.display=name==='source'?'none':'flex';
   document.getElementById('inspBody').style.display=isPayload?'none':'';
   document.getElementById('aipBody').style.display=isPayload?'flex':'none';
   document.getElementById('inspTitle').textContent=isPayload?'AI Prompt':'Inspector';
   if(isPayload) renderAIPromptMeta();
+  if(name==='source') renderSourceVisible();
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -1108,11 +1146,11 @@ function restoreDraft(){
 }
 function composeFullPrompt(){
   const instructions=document.getElementById('aipInstructions').value.trim();
-  const label=payloadView==='markdown'?'Markdown':payloadView==='json'?'JSON':'AI payload';
+  const label=payloadView==='markdown'?'Markdown':payloadView==='json'?'JSON':payloadView==='html'?'HTML':'AI payload';
   return (instructions?instructions+'\n\n':'')+`--- Page payload (${label}) ---\n`+currentPayloadContent();
 }
 function renderAIPromptMeta(){
-  const label=payloadView==='markdown'?'Markdown':payloadView==='json'?'JSON':'AI payload';
+  const label=payloadView==='markdown'?'Markdown':payloadView==='json'?'JSON':payloadView==='html'?'HTML':'AI payload';
   document.getElementById('aipMeta').textContent=lastSummary?`Payload included: ${label} view (live)`:'Paste a page to include its payload.';
 }
 document.querySelectorAll('.sb-tool[data-tool]').forEach(t=>{
@@ -1184,8 +1222,7 @@ function closeSettings(){ document.getElementById('settingsSheet').classList.rem
 document.getElementById('settingsClose').addEventListener('click',closeSettings);
 document.getElementById('settingsSbBtn').addEventListener('click',openSettings);
 [document.getElementById('optStrip'),document.getElementById('optHidden'),
- document.getElementById('optCollapse'),document.getElementById('optGroupMin'),
- document.getElementById('optHtmlMode')].forEach(ctrl=>{
+ document.getElementById('optCollapse'),document.getElementById('optGroupMin')].forEach(ctrl=>{
   ctrl.addEventListener('change',()=>{ if(lastRawHTML) runPipeline(); });
 });
 document.getElementById('optLightMode').checked = document.documentElement.classList.contains('light');
