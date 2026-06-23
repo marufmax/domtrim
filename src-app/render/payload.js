@@ -68,7 +68,73 @@ export function renderPayloadPanel(){
   }
   $('payloadLines').textContent = lineNumbers(content);
   renderPayloadBanner();
+  $('payloadSearchInput').disabled = state.payloadEditing;
+  const q = $('payloadSearchInput').value.trim();
+  if (!state.payloadEditing && q) runSearch(q); else { searchMatches = []; searchIndex = -1; updateSearchCount(); }
 }
+
+// ── search (within the current payload tab) ─────────────────────────
+let searchMatches = [], searchIndex = -1;
+
+function clearSearchHighlights(){
+  const pre = $('payloadContent');
+  pre.querySelectorAll('mark.search-hit').forEach(m=>{ m.replaceWith(document.createTextNode(m.textContent)); });
+  pre.normalize();
+}
+
+function runSearch(query){
+  clearSearchHighlights();
+  searchMatches = [];
+  searchIndex = -1;
+  if (!query){ updateSearchCount(); return; }
+  const pre = $('payloadContent');
+  const lcQuery = query.toLowerCase();
+  const walker = document.createTreeWalker(pre, NodeFilter.SHOW_TEXT, null);
+  const textNodes = [];
+  let n; while ((n = walker.nextNode())) textNodes.push(n);
+  textNodes.forEach(node=>{
+    const text = node.textContent;
+    const lcText = text.toLowerCase();
+    if (!lcText.includes(lcQuery)) return;
+    const frag = document.createDocumentFragment();
+    let last = 0, idx;
+    while ((idx = lcText.indexOf(lcQuery, last)) !== -1){
+      if (idx > last) frag.appendChild(document.createTextNode(text.slice(last, idx)));
+      const mark = document.createElement('mark');
+      mark.className = 'search-hit';
+      mark.textContent = text.slice(idx, idx+query.length);
+      frag.appendChild(mark);
+      searchMatches.push(mark);
+      last = idx + query.length;
+    }
+    if (last < text.length) frag.appendChild(document.createTextNode(text.slice(last)));
+    node.replaceWith(frag);
+  });
+  updateSearchCount();
+  if (searchMatches.length) goToMatch(0);
+}
+
+function updateSearchCount(){
+  const hasQuery = $('payloadSearchInput').value.trim().length > 0;
+  $('payloadSearchCount').textContent = searchMatches.length ? `${searchIndex+1}/${searchMatches.length}` : (hasQuery ? '0/0' : '');
+}
+
+function goToMatch(i){
+  if (!searchMatches.length) return;
+  if (searchIndex>=0 && searchMatches[searchIndex]) searchMatches[searchIndex].classList.remove('active');
+  searchIndex = (i + searchMatches.length) % searchMatches.length;
+  const mark = searchMatches[searchIndex];
+  mark.classList.add('active');
+  updateSearchCount();
+  if (mark.scrollIntoView) mark.scrollIntoView({block:'center'});
+}
+
+$('payloadSearchInput').addEventListener('input', e=>{ if (!state.payloadEditing) runSearch(e.target.value.trim()); });
+$('payloadSearchInput').addEventListener('keydown', e=>{
+  if (e.key==='Enter'){ e.preventDefault(); goToMatch(searchIndex + (e.shiftKey ? -1 : 1)); }
+});
+$('payloadSearchNext').addEventListener('click', ()=>goToMatch(searchIndex+1));
+$('payloadSearchPrev').addEventListener('click', ()=>goToMatch(searchIndex-1));
 
 export function renderPayloadBanner(){
   const banner = $('payloadBanner');

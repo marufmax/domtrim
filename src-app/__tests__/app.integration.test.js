@@ -41,6 +41,31 @@ test('pasting HTML runs the pipeline and the HTML tab differs from the AI-payloa
   expect(dslTabText).not.toBe(htmlTabText);
 });
 
+test('payload search finds, navigates, and clears matches without corrupting content', () => {
+  document.querySelector('.ph-tab[data-view="dsl"]').click();
+  const original = document.getElementById('payloadContent').textContent;
+
+  const input = document.getElementById('payloadSearchInput');
+  input.value = 'Listing';
+  input.dispatchEvent(new window.Event('input', {bubbles:true}));
+  // 5 cards collapse into one DSL repeat group (member[0] shown in full,
+  // the rest summarized) — "Listing" appears 4 times: once in the shown
+  // member's title, three more in the sampled text lines.
+  expect(document.querySelectorAll('mark.search-hit').length).toBe(4);
+  expect(document.getElementById('payloadSearchCount').textContent).toBe('1/4');
+
+  document.getElementById('payloadSearchNext').click();
+  expect(document.getElementById('payloadSearchCount').textContent).toBe('2/4');
+  document.getElementById('payloadSearchPrev').click();
+  document.getElementById('payloadSearchPrev').click();
+  expect(document.getElementById('payloadSearchCount').textContent).toBe('4/4'); // wraps backward past the first match
+
+  input.value = '';
+  input.dispatchEvent(new window.Event('input', {bubbles:true}));
+  expect(document.querySelectorAll('mark.search-hit').length).toBe(0);
+  expect(document.getElementById('payloadContent').textContent).toBe(original);
+});
+
 test('New button in the payload tab returns to the empty/drop state', () => {
   expect(document.getElementById('workspace').classList.contains('visible')).toBe(true);
   document.getElementById('newPayloadBtn').click();
