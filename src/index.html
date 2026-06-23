@@ -19,21 +19,21 @@
 <style>
   /* ── TOKENS ──────────────────────────────────────────────── */
   :root{
-    --bg:#0f1116;--s1:#161b22;--s2:#1c222b;--s3:#242b35;--s4:#2d3540;
-    --border:#2a3038;--border2:#20262e;
-    --text:#e6e9ef;--muted:#aab3c0;--dim:#7d8794;
-    --accent:#818cf8;--adim:rgba(129,140,248,.12);
-    --good:#3fb950;--warn:#d29922;--bad:#e05252;
+    --bg:#161a21;--s1:#1d232c;--s2:#252c37;--s3:#303846;--s4:#3a4352;
+    --border:#37404e;--border2:#2b323e;
+    --text:#f5f7fa;--muted:#c5cdd9;--dim:#98a2b3;
+    --accent:#919bfb;--adim:rgba(145,155,251,.16);
+    --good:#4ade80;--warn:#eab308;--bad:#f87171;
     --mono:"Cascadia Code","Fira Code","SFMono-Regular",Consolas,Menlo,monospace;
     --sans:"Inter","Segoe UI Variable","Segoe UI",-apple-system,system-ui,sans-serif;
-    --titlebar-h:32px;--statusbar-h:24px;--sidebar-w:152px;--inspector-w:216px;--row-h:28px;
+    --titlebar-h:32px;--sidebar-w:152px;--inspector-w:216px;--row-h:28px;
   }
   :root.light{
-    --bg:#f0f2f5;--s1:#e6e9ed;--s2:#dce0e5;--s3:#d2d6dc;--s4:#c8ccd3;
-    --border:rgba(0,0,0,.15);--border2:rgba(0,0,0,.08);
-    --text:#111420;--muted:#394150;--dim:#5b6472;
-    --accent:#6366f1;--adim:rgba(99,102,241,.1);
-    --good:#16a34a;--warn:#ca8a04;--bad:#dc2626;
+    --bg:#fbfbfc;--s1:#eef0f3;--s2:#e2e6eb;--s3:#d5dae1;--s4:#c8ced7;
+    --border:rgba(0,0,0,.13);--border2:rgba(0,0,0,.07);
+    --text:#05070d;--muted:#2c3442;--dim:#48515f;
+    --accent:#4f53e8;--adim:rgba(79,83,232,.1);
+    --good:#15803d;--warn:#b45309;--bad:#dc2626;
   }
   :root.light ::-webkit-scrollbar-thumb{background:#bbb;}
   :root.light ::-webkit-scrollbar-thumb:hover{background:#999;}
@@ -64,13 +64,6 @@
   #winControls button.close:hover{background:#c42b1c;color:#fff;}
   #winControls svg{width:9px;height:9px;}
 
-  /* ── STATUS BAR ───────────────────────── */
-  #statusbar{height:var(--statusbar-h);min-height:var(--statusbar-h);display:none;align-items:stretch;background:var(--s1);border-bottom:1px solid var(--border);flex-shrink:0;font:11px/1 var(--mono);overflow:hidden;}
-  #statusbar.visible{display:flex;}
-  .sb-seg{display:flex;align-items:center;gap:5px;padding:0 12px;border-right:1px solid var(--border);white-space:nowrap;color:var(--dim);}
-  .sb-seg b{color:var(--muted);font-weight:400;}
-  .sb-seg .g{color:var(--good);}
-  .sb-spacer{flex:1;}
 
   /* ── EMPTY STATE ──────────────────────── */
   #emptyState{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;position:relative;min-height:0;}
@@ -87,8 +80,15 @@
   #workspace.visible{display:flex;}
   #pasteInput{position:absolute;opacity:0;pointer-events:none;width:1px;height:1px;top:0;left:0;}
 
+  /* ── RESIZERS ─────────────────────────── */
+  .resizer{width:5px;flex-shrink:0;cursor:col-resize;background:transparent;position:relative;}
+  .resizer:hover,.resizer.resizing{background:var(--accent);opacity:.5;}
+
   /* ── SIDEBAR ──────────────────────────── */
   #sidebar{width:var(--sidebar-w);min-width:var(--sidebar-w);display:flex;flex-direction:column;background:var(--s1);border-right:1px solid var(--border);flex-shrink:0;overflow:hidden;padding-top:4px;}
+  #sidebar.collapsed .sb-tool{justify-content:center;padding:0;}
+  #sidebar.collapsed .ico{margin-right:0;}
+  #sidebar.collapsed .sb-label,#sidebar.collapsed .st-num{display:none;}
   .sb-tool{height:var(--row-h);display:flex;align-items:center;padding:0 12px;font:12px/1 var(--sans);color:var(--dim);cursor:pointer;position:relative;transition:color .06s;white-space:nowrap;}
   .sb-tool:hover{color:var(--muted);}
   .sb-tool.active{color:var(--text);}
@@ -203,9 +203,20 @@
   .code-view{display:flex;align-items:stretch;min-height:100%;width:max-content;min-width:100%;}
   .ln-gutter{flex-shrink:0;margin:0;padding:14px 12px 14px 14px;text-align:right;color:var(--dim);background:var(--s1);border-right:1px solid var(--border);user-select:none;opacity:.7;position:sticky;left:0;z-index:1;}
   .payload-pre{flex:1;margin:0;padding:14px;font:12px/1.65 var(--mono);color:var(--text);white-space:pre;background:var(--bg);}
+  .payload-pre.editing{outline:1px solid var(--accent);outline-offset:-1px;cursor:text;}
   .source-pre{flex:1;margin:0;padding:14px;font:11.5px/1.65 var(--mono);color:var(--dim);white-space:pre;background:var(--bg);}
   .ln-gutter.for-payload{font:12px/1.65 var(--mono);}
   .ln-gutter.for-source{font:11.5px/1.65 var(--mono);}
+
+  /* ── SYNTAX HIGHLIGHTING (Prism, themed off the app's own tokens) ── */
+  .token.comment{color:var(--dim);}
+  .token.string,.token.attr-value{color:var(--good);}
+  .token.number,.token.boolean,.token.multiplier{color:var(--warn);}
+  .token.property,.token.key,.token.tag,.token.title{color:var(--accent);}
+  .token.punctuation,.token.operator{color:var(--dim);}
+  .token.keyword,.token.bold,.token.important{color:var(--text);font-weight:600;}
+  .token.attr-name{color:var(--muted);}
+  .token.null{color:var(--bad);}
 
   /* ── STRUCTURED DATA ──────────────────── */
   .struct-data-item{border-bottom:1px solid var(--border);}
@@ -286,6 +297,8 @@
   .sset-row input[type=checkbox]{width:14px;height:14px;accent-color:var(--accent);cursor:pointer;}
   .sset-row input[type=number]{width:52px;background:var(--s2);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:4px 6px;font:12px/1 var(--mono);text-align:center;outline:none;}
   .sset-row input[type=number]:focus{border-color:rgba(129,140,248,.5);}
+  .sset-row select{background:var(--s2);border:1px solid var(--border);color:var(--text);border-radius:5px;padding:4px 8px;font:12px/1 var(--sans);outline:none;cursor:pointer;}
+  .sset-row select:focus{border-color:rgba(129,140,248,.5);}
   .switch{position:relative;display:inline-flex;align-items:center;flex:0 0 34px;width:34px;height:18px;cursor:pointer;}
   .sset-row .switch input[type=checkbox]{position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0;cursor:pointer;}
   .switch-ui{position:absolute;inset:0;background:var(--s3);border:1px solid var(--border);border-radius:10px;transition:background .15s,border-color .15s;}
@@ -313,14 +326,6 @@
     </div>
   </div>
 
-  <!-- STATUS BAR -->
-  <div id="statusbar">
-    <div class="sb-seg" id="sbType"></div>
-    <div class="sb-seg"><span id="sbTokens"></span>&nbsp;<span class="g" id="sbReduction"></span></div>
-    <div class="sb-seg" id="sbCounts"></div>
-    <div class="sb-spacer"></div>
-  </div>
-
   <!-- EMPTY STATE -->
   <div id="emptyState">
     <textarea id="pasteInput" aria-hidden="true" tabindex="-1"></textarea>
@@ -336,22 +341,23 @@
   <div id="workspace">
     <!-- SIDEBAR -->
     <div id="sidebar">
-      <div class="sb-tool active" data-tool="overview"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg>Overview</div>
-      <div class="sb-tool" data-tool="fields"><svg class="ico" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg>Fields<span class="st-num" id="badge-fields">0</span></div>
-      <div class="sb-tool" data-tool="selectors"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg>Selectors<span class="st-num" id="badge-selectors">0</span></div>
-      <div class="sb-tool" data-tool="patterns"><svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>Patterns<span class="st-num" id="badge-patterns">0</span></div>
+      <div class="sb-tool active" data-tool="overview"><svg class="ico" viewBox="0 0 24 24"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg><span class="sb-label">Overview</span></div>
+      <div class="sb-tool" data-tool="fields"><svg class="ico" viewBox="0 0 24 24"><line x1="8" y1="6" x2="21" y2="6"/><line x1="8" y1="12" x2="21" y2="12"/><line x1="8" y1="18" x2="21" y2="18"/><line x1="3" y1="6" x2="3.01" y2="6"/><line x1="3" y1="12" x2="3.01" y2="12"/><line x1="3" y1="18" x2="3.01" y2="18"/></svg><span class="sb-label">Fields</span><span class="st-num" id="badge-fields">0</span></div>
+      <div class="sb-tool" data-tool="selectors"><svg class="ico" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="3.5"/><line x1="12" y1="2" x2="12" y2="5"/><line x1="12" y1="19" x2="12" y2="22"/><line x1="2" y1="12" x2="5" y2="12"/><line x1="19" y1="12" x2="22" y2="12"/></svg><span class="sb-label">Selectors</span><span class="st-num" id="badge-selectors">0</span></div>
+      <div class="sb-tool" data-tool="patterns"><svg class="ico" viewBox="0 0 24 24"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg><span class="sb-label">Patterns</span><span class="st-num" id="badge-patterns">0</span></div>
       <div class="sb-sep"></div>
-      <div class="sb-tool" data-tool="domtree"><svg class="ico" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg>DOM Tree</div>
-      <div class="sb-tool" data-tool="structure"><svg class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg>Regions<span class="st-num" id="badge-regions">0</span></div>
+      <div class="sb-tool" data-tool="domtree"><svg class="ico" viewBox="0 0 24 24"><line x1="6" y1="3" x2="6" y2="15"/><circle cx="18" cy="6" r="3"/><circle cx="6" cy="18" r="3"/><path d="M18 9a9 9 0 0 1-9 9"/></svg><span class="sb-label">DOM Tree</span></div>
+      <div class="sb-tool" data-tool="structure"><svg class="ico" viewBox="0 0 24 24"><path d="M8 3H5a2 2 0 0 0-2 2v3"/><path d="M21 8V5a2 2 0 0 0-2-2h-3"/><path d="M3 16v3a2 2 0 0 0 2 2h3"/><path d="M16 21h3a2 2 0 0 0 2-2v-3"/></svg><span class="sb-label">Regions</span><span class="st-num" id="badge-regions">0</span></div>
       <div class="sb-sep"></div>
-      <div class="sb-tool" data-tool="payload"><svg class="ico" viewBox="0 0 24 24"><path d="M9 3c-1.2 0-2.2 1-2.2 3v2.5c0 1.2-1 2.5-2.3 2.5 1.3 0 2.3 1.3 2.3 2.5V16c0 2 1 3 2.2 3"/><path d="M15 3c1.2 0 2.2 1 2.2 3v2.5c0 1.2 1 2.5 2.3 2.5-1.3 0-2.3 1.3-2.3 2.5V16c0 2-1 3-2.2 3"/></svg>Payload</div>
-      <div class="sb-tool" data-tool="source"><svg class="ico" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>Source</div>
-      <div class="sb-tool" data-tool="structured"><svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>Structured<span class="st-num" id="badge-structured">0</span></div>
+      <div class="sb-tool" data-tool="payload"><svg class="ico" viewBox="0 0 24 24"><path d="M9 3c-1.2 0-2.2 1-2.2 3v2.5c0 1.2-1 2.5-2.3 2.5 1.3 0 2.3 1.3 2.3 2.5V16c0 2 1 3 2.2 3"/><path d="M15 3c1.2 0 2.2 1 2.2 3v2.5c0 1.2 1 2.5 2.3 2.5-1.3 0-2.3 1.3-2.3 2.5V16c0 2-1 3-2.2 3"/></svg><span class="sb-label">Payload</span></div>
+      <div class="sb-tool" data-tool="source"><svg class="ico" viewBox="0 0 24 24"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg><span class="sb-label">Source</span></div>
+      <div class="sb-tool" data-tool="structured"><svg class="ico" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg><span class="sb-label">Structured</span><span class="st-num" id="badge-structured">0</span></div>
       <div class="sb-flex"></div>
       <div class="sb-bottom">
-        <div class="sb-tool" id="settingsSbBtn"><svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg>Settings<span style="margin-left:auto;font:10px/1 var(--mono);color:var(--dim);opacity:.35">⌘,</span></div>
+        <div class="sb-tool" id="settingsSbBtn"><svg class="ico" viewBox="0 0 24 24"><line x1="4" y1="21" x2="4" y2="14"/><line x1="4" y1="10" x2="4" y2="3"/><line x1="12" y1="21" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="3"/><line x1="20" y1="21" x2="20" y2="16"/><line x1="20" y1="12" x2="20" y2="3"/><line x1="1" y1="14" x2="7" y2="14"/><line x1="9" y1="8" x2="15" y2="8"/><line x1="17" y1="16" x2="23" y2="16"/></svg><span class="sb-label">Settings</span><span class="sb-label" style="margin-left:auto;font:10px/1 var(--mono);color:var(--dim);opacity:.35">⌘,</span></div>
       </div>
     </div>
+    <div class="resizer" id="sidebarResizer"></div>
 
     <!-- MAIN PANEL -->
     <div id="mainpanel">
@@ -388,6 +394,7 @@
             <button class="ph-tab" data-view="json">JSON</button>
           </div>
           <div class="ph-sp"></div>
+          <button class="ph-link" id="editPayloadBtn"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M17 3a2.85 2.83 0 1 1 4 4L7.5 20.5 2 22l1.5-5.5z"/></svg>Edit</button>
           <button class="ph-link" id="exportPayloadBtn"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export</button>
           <button class="ph-link accent" id="copyPayloadBtn"><svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copy</button>
         </div>
@@ -414,6 +421,7 @@
         <div class="panel-body" id="pb-structured"><div class="empty-msg">No JSON-LD / __NEXT_DATA__ / hydration blobs found.</div></div>
       </div>
     </div>
+    <div class="resizer" id="inspectorResizer"></div>
 
     <!-- INSPECTOR -->
     <div id="inspector">
@@ -465,10 +473,17 @@
     <div class="sset-group">
       <div class="sset-glbl">Appearance</div>
       <div class="sset-row"><label for="optLightMode">Light mode</label><label class="switch"><input type="checkbox" id="optLightMode"><span class="switch-ui"></span></label></div>
+      <div class="sset-row"><label for="optFontScale">Font size</label><select id="optFontScale">
+        <option value="90">Small</option>
+        <option value="100" selected>Default</option>
+        <option value="115">Large</option>
+        <option value="130">Extra large</option>
+      </select></div>
     </div>
   </div>
 </div>
 
+<script src="vendor/prism.bundle.js"></script>
 <script src="engine.js"></script>
 <script>
 (function(){
@@ -509,6 +524,8 @@ let lastBeforeLines  = 0;
 let activeTool      = 'overview';
 let selectedField   = null;
 let payloadView     = 'dsl';
+let payloadEdits    = {};
+let payloadEditing  = false;
 
 // ─────────────────────────────────────────────────────────────
 // COPY HELPER
@@ -526,6 +543,7 @@ function copyText(text, btn){
 // ─────────────────────────────────────────────────────────────
 function runPipeline(){
   if (!lastRawHTML.trim()) return;
+  payloadEdits={};
   lastBeforeLines  = lastRawHTML.split('\n').length;
   lastBeforeTokens = estimateTokens(lastRawHTML);
 
@@ -582,7 +600,7 @@ function computeForSelection(groupMin){
   lastTableFacts = detectTableFacts(fsn);
   mergeTableFacts(lastFields, lastTableFacts);
   lastFormFields = collectFormFields(roi);
-  const sections = (lastPageType === 'multi_section' && lastMultiSectionRoot) ? buildSectionMap(lastMultiSectionRoot.qualifying, gm) : null;
+  const isMultiSection = lastPageType === 'multi_section' && lastMultiSectionRoot;
   const sourceNote = lastReconstructedHTML
     ? `view-source export detected — reconstructed ${lastSourceViewerInfo.lineContentCount.toLocaleString()} source lines into the original page before analysis`
     : null;
@@ -591,12 +609,14 @@ function computeForSelection(groupMin){
     pageType: lastPageType,
     roiSelector: buildSelectorCandidates(roi.el).primary.selector,
     fields: lastFields, repeat: lastRepeat,
-    tableFacts: lastTableFacts, formFields: lastFormFields, sections, sourceNote,
+    tableFacts: lastTableFacts, formFields: lastFormFields, sourceNote,
     title: extractTitle(roi, skip), icon: extractIcon(roi, skip),
     actions: collectActions(roi, skip), entities: collectEntities(roi, skip), navigation: collectNavigation(roi, skip)
   };
-  lastSummary = assembleSummary({...common, body: serializeDSL(roi,0,gm)});
-  lastSummaryHtml = assembleSummary({...common, body: serializeHTML(roi,0,gm)});
+  const sectionsDsl  = isMultiSection ? buildSectionMap(lastMultiSectionRoot.qualifying, gm, false) : null;
+  const sectionsHtml = isMultiSection ? buildSectionMap(lastMultiSectionRoot.qualifying, gm, true)  : null;
+  lastSummary     = assembleSummary({...common, format:'dsl',  sections: sectionsDsl,  body: serializeDSL(roi,0,gm)});
+  lastSummaryHtml = assembleSummary({...common, format:'html', sections: sectionsHtml, body: serializeHTML(roi,0,gm)});
 }
 
 // ─────────────────────────────────────────────────────────────
@@ -605,16 +625,14 @@ function computeForSelection(groupMin){
 function showWorkspace(){
   document.getElementById('emptyState').style.display = 'none';
   document.getElementById('workspace').classList.add('visible');
-  document.getElementById('statusbar').classList.add('visible');
 }
 function showEmptyState(){
   document.getElementById('workspace').classList.remove('visible');
-  document.getElementById('statusbar').classList.remove('visible');
   document.getElementById('emptyState').style.display = '';
   lastRawHTML=''; lastTree=null; lastSummary='';
   lastFields={}; lastStructured=[]; lastCandidates=[];
   lastSourceViewerInfo=null; lastReconstructedHTML=null;
-  lastBeforeTokens=0; payloadView='dsl';
+  lastBeforeTokens=0; payloadView='dsl'; payloadEdits={};
   document.querySelectorAll('.ph-tab[data-view]').forEach(t=>t.classList.toggle('active',t.dataset.view==='dsl'));
   document.getElementById('tbPageType').textContent = '—';
   document.getElementById('tbPageType').classList.remove('has-data');
@@ -625,7 +643,7 @@ function showEmptyState(){
 // ─────────────────────────────────────────────────────────────
 function renderAllPanels(){
   const groupMin = parseInt(document.getElementById('optGroupMin').value,10)||4;
-  renderStatusBar();
+  updateTitlebarLabel();
   renderOverviewPanel();
   renderFieldsPanel();
   renderSelectorsPanel();
@@ -640,19 +658,9 @@ function renderAllPanels(){
 }
 
 // ─────────────────────────────────────────────────────────────
-// STATUS BAR
+// TITLEBAR LABEL
 // ─────────────────────────────────────────────────────────────
-function renderStatusBar(){
-  const afterTokens = estimateTokens(lastSummary);
-  const pct = lastBeforeTokens ? Math.round((1-afterTokens/lastBeforeTokens)*100) : 0;
-  const fCount = Object.keys(lastFields).length;
-  document.getElementById('sbType').innerHTML =
-    `<span style="color:var(--dim)">page_type</span>&nbsp;<b>${escapeHtml(lastPageType)}</b>`;
-  document.getElementById('sbTokens').textContent =
-    `~${lastBeforeTokens.toLocaleString()} → ~${afterTokens.toLocaleString()} tokens`;
-  document.getElementById('sbReduction').textContent = pct ? `(−${pct}%)` : '';
-  document.getElementById('sbCounts').innerHTML =
-    `<b>${fCount}</b>&nbsp;fields&nbsp;·&nbsp;<b>${lastRepeat?1:0}</b>&nbsp;patterns&nbsp;·&nbsp;<b>${fCount}</b>&nbsp;selectors`;
+function updateTitlebarLabel(){
   document.getElementById('tbPageType').textContent = lastDocTitle || lastPageType;
   document.getElementById('tbPageType').classList.add('has-data');
 }
@@ -940,10 +948,21 @@ function buildMarkdownPayload(){
   return md;
 }
 function currentPayloadContent(){
+  if(payloadEdits[payloadView]!=null) return payloadEdits[payloadView];
   if(payloadView==='markdown') return buildMarkdownPayload();
   if(payloadView==='json') return buildJSONPayload();
   if(payloadView==='html') return lastSummaryHtml;
   return lastSummary;
+}
+function setPayloadEditing(on){
+  payloadEditing=on;
+  const el=document.getElementById('payloadContent');
+  if(on) el.textContent=currentPayloadContent(); // drop highlight spans, edit raw text
+  el.contentEditable=on?'true':'false';
+  el.classList.toggle('editing',on);
+  document.getElementById('editPayloadBtn').classList.toggle('accent',on);
+  document.getElementById('editPayloadBtn').lastChild.textContent=on?'Done':'Edit';
+  if(on) el.focus();
 }
 function lineNumbers(text){
   const n=(text?text.split('\n').length:1);
@@ -951,9 +970,18 @@ function lineNumbers(text){
   for(let i=0;i<n;i++) out[i]=i+1;
   return out.join('\n');
 }
+const PAYLOAD_LANG = {dsl:'domtrimdsl', html:'markup', markdown:'markdown', json:'json'};
 function renderPayloadPanel(){
   const content=currentPayloadContent();
-  document.getElementById('payloadContent').textContent=content;
+  const pre=document.getElementById('payloadContent');
+  if(payloadEditing){
+    pre.textContent=content;
+  } else if(window.Prism){
+    const lang=PAYLOAD_LANG[payloadView]||'domtrimdsl';
+    pre.innerHTML=Prism.highlight(content, Prism.languages[lang], lang);
+  } else {
+    pre.textContent=content;
+  }
   document.getElementById('payloadLines').textContent=lineNumbers(content);
   renderPayloadBanner();
 }
@@ -1232,6 +1260,17 @@ document.getElementById('optLightMode').addEventListener('change',e=>{
   document.documentElement.classList.toggle('light',e.target.checked);
   try{ localStorage.setItem('domtrim-theme', e.target.checked ? 'light' : 'dark'); }catch(err){}
 });
+function applyFontScale(pct){
+  document.body.style.zoom = (pct/100);
+}
+let savedScale='100';
+try{ savedScale = localStorage.getItem('domtrim-font-scale') || '100'; }catch(e){}
+document.getElementById('optFontScale').value = savedScale;
+applyFontScale(parseInt(savedScale,10));
+document.getElementById('optFontScale').addEventListener('change',e=>{
+  applyFontScale(parseInt(e.target.value,10));
+  try{ localStorage.setItem('domtrim-font-scale', e.target.value); }catch(err){}
+});
 
 // ─────────────────────────────────────────────────────────────
 // EXPORT
@@ -1297,14 +1336,58 @@ document.addEventListener('keydown',e=>{
 document.getElementById('copyOverviewBtn').addEventListener('click',e=>copyText(lastSummary,e.currentTarget));
 document.getElementById('copyPayloadBtn').addEventListener('click',e=>copyText(currentPayloadContent(),e.currentTarget));
 document.getElementById('exportPayloadBtn').addEventListener('click',exportCurrentPayload);
+document.getElementById('editPayloadBtn').addEventListener('click',()=>{
+  if(payloadEditing){
+    payloadEdits[payloadView]=document.getElementById('payloadContent').textContent;
+    setPayloadEditing(false);
+    renderPayloadPanel();
+  } else {
+    setPayloadEditing(true);
+  }
+});
+document.getElementById('payloadContent').addEventListener('input',()=>{
+  if(!payloadEditing) return;
+  document.getElementById('payloadLines').textContent=lineNumbers(document.getElementById('payloadContent').textContent);
+});
 document.querySelectorAll('.ph-tab[data-view]').forEach(tab=>{
   tab.addEventListener('click',()=>{
+    if(payloadEditing){
+      payloadEdits[payloadView]=document.getElementById('payloadContent').textContent;
+      setPayloadEditing(false);
+    }
     payloadView=tab.dataset.view;
     document.querySelectorAll('.ph-tab[data-view]').forEach(t=>t.classList.toggle('active',t===tab));
     renderPayloadPanel();
     renderAIPromptMeta();
   });
 });
+// ─────────────────────────────────────────────────────────────
+// PANEL RESIZING (sidebar collapses to icon-only when squeezed thin)
+// ─────────────────────────────────────────────────────────────
+function makeResizer(handle, varName, {min, max, reverse, collapseBelow, collapseEl}){
+  handle.addEventListener('mousedown', e=>{
+    e.preventDefault();
+    const startX = e.clientX;
+    const startWidth = parseFloat(getComputedStyle(document.documentElement).getPropertyValue(varName));
+    handle.classList.add('resizing');
+    function onMove(e2){
+      const delta = reverse ? (startX - e2.clientX) : (e2.clientX - startX);
+      const w = Math.max(min, Math.min(max, startWidth + delta));
+      document.documentElement.style.setProperty(varName, w+'px');
+      if(collapseEl) collapseEl.classList.toggle('collapsed', w <= collapseBelow);
+    }
+    function onUp(){
+      document.removeEventListener('mousemove', onMove);
+      document.removeEventListener('mouseup', onUp);
+      handle.classList.remove('resizing');
+    }
+    document.addEventListener('mousemove', onMove);
+    document.addEventListener('mouseup', onUp);
+  });
+}
+makeResizer(document.getElementById('sidebarResizer'), '--sidebar-w', {min:44, max:320, collapseBelow:92, collapseEl:document.getElementById('sidebar')});
+makeResizer(document.getElementById('inspectorResizer'), '--inspector-w', {min:160, max:400, reverse:true});
+
 document.getElementById('clearSourceBtn').addEventListener('click',showEmptyState);
 document.getElementById('copyFieldsCsvBtn').addEventListener('click',e=>{
   const keys=Object.keys(lastFields); if(!keys.length) return;

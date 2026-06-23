@@ -888,7 +888,7 @@ function serializeHTML(node, depth, groupMin){
 // each section through the same field-detection/serialization treatment a
 // single-ROI page gets, so every widget's full detail is inline and no
 // region needs to be hand-picked just to find out what's inside it.
-function buildSectionMap(nodes, groupMin){
+function buildSectionMap(nodes, groupMin, htmlMode){
   return nodes.map(node=>{
     const selector = buildSelectorCandidates(node.el).primary.selector;
     const label = truncate(nodeLabel(node), 70);
@@ -913,7 +913,7 @@ function buildSectionMap(nodes, groupMin){
     const tableFacts = detectTableFacts(sampleNode);
     mergeTableFacts(fields, tableFacts);
     const formFields = collectFormFields(node);
-    const body = serializeDSL(node, 0, groupMin);
+    const body = htmlMode ? serializeHTML(node, 0, groupMin) : serializeDSL(node, 0, groupMin);
 
     const skip = repeatMemberEls(repeat);
     const title = extractTitle(node, skip);
@@ -985,6 +985,7 @@ function appendRegionDetail(lines, pad, ctx){
 }
 function assembleSummary(ctx){
   const lines = [];
+  if (ctx.format) lines.push(`format: ${ctx.format}`);
   if (ctx.sourceNote) lines.push(`source_note: "${ctx.sourceNote}"`);
   lines.push(`page_type: ${ctx.pageType}`);
   if (ctx.pageType === 'multi_section' && ctx.sections && ctx.sections.length){
