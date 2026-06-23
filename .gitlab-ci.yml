@@ -29,7 +29,7 @@ build:windows:
     - Copy-Item $msi.FullName "DOMTrim-windows.msi"
     - $nsis = Get-ChildItem -Path "src-tauri/target/release/bundle/nsis" -Filter *.exe -ErrorAction SilentlyContinue | Select-Object -First 1
     - if ($nsis) { Copy-Item $nsis.FullName "DOMTrim-windows-setup.exe" }
-    - curl.exe --fail --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file "DOMTrim-windows.msi" "$env:PKG_REGISTRY_URL/DOMTrim-windows.msi"
+    - 'curl.exe --fail --header "JOB-TOKEN: $env:CI_JOB_TOKEN" --upload-file "DOMTrim-windows.msi" "$env:PKG_REGISTRY_URL/DOMTrim-windows.msi"'
   artifacts:
     paths:
       - DOMTrim-windows.msi
@@ -54,8 +54,5 @@ release:
   tags: [windows]
   needs: ["build:windows", "build:macos"]
   script:
-    - $body = @{ tag_name = $env:CI_COMMIT_TAG; name = "DOMTrim $env:CI_COMMIT_TAG"; assets = @{ links = @(
-          @{ name = "Windows installer (.msi)"; url = "$env:PKG_REGISTRY_URL/DOMTrim-windows.msi" },
-          @{ name = "macOS disk image (.dmg)"; url = "$env:PKG_REGISTRY_URL/DOMTrim-macos.dmg" }
-        ) } } | ConvertTo-Json -Depth 5
+    - $body = @{ tag_name = $env:CI_COMMIT_TAG; name = "DOMTrim $env:CI_COMMIT_TAG"; assets = @{ links = @(@{name="Windows installer (.msi)";url="$env:PKG_REGISTRY_URL/DOMTrim-windows.msi"},@{name="macOS disk image (.dmg)";url="$env:PKG_REGISTRY_URL/DOMTrim-macos.dmg"}) } } | ConvertTo-Json -Depth 5
     - Invoke-RestMethod -Method Post -Uri "$env:CI_API_V4_URL/projects/$env:CI_PROJECT_ID/releases" -Headers @{ "PRIVATE-TOKEN" = "$env:RELEASE_TOKEN" } -ContentType "application/json" -Body $body
