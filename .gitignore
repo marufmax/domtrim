@@ -33,3 +33,5 @@ Thumbs.db
 # Claude Code local dev-preview config (not part of the shipped app)
 .claude/
 codedb.snapshot
+
+samples/

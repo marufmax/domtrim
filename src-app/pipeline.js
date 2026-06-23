@@ -5,7 +5,7 @@ import { renderAllPanels } from './render/index.js';
 import {
   estimateTokens, detectSourceViewer, reconstructFromSourceViewer,
   extractStructuredData, cleanDocument, buildTree, scoreTree,
-  findROICandidates, findMultiSectionRoot, detectPageType,
+  findROICandidates, findMultiSectionRoot, findAuxPanels, detectPageType,
   detectDominantRepeat, detectFields, detectTableFacts, mergeTableFacts,
   collectFormFields, buildSelectorCandidates, extractTitle, extractIcon,
   collectActions, collectEntities, collectNavigation, repeatMemberEls,
@@ -53,6 +53,15 @@ export function runPipeline(){
     state.candidates = [{node: tree, ratio:0, maxGroup:0, density: tree.subtreeScore/Math.max(tree.elementCount,1), candidateScore: tree.subtreeScore, reason:'whole page (no strong sub-region found)'}];
   }
   state.multiSectionRoot = findMultiSectionRoot(tree, groupMin);
+  // most modals/offcanvas panels on a real site are empty Bootstrap shells
+  // (a help dialog, a loading spinner) that JS fills in at runtime — they
+  // never carry real content in a static HTML capture, so surfacing all of
+  // them would reintroduce the token-bloat problem from the other direction.
+  // Keep only ones with actual substance: real text, a real input, or a
+  // labeled action button (e.g. the certification modal's Continue/Cancel).
+  state.auxPanels = findAuxPanels(tree).filter(p=>
+    (p.fullText||'').trim().length > 15 || p.inputCount > 0 || collectActions(p, null).length > 0
+  );
   state.pageType = detectPageType(tree, groupMin, state.candidates, state.multiSectionRoot);
   state.candidateIdx = 0;
   computeForSelection(groupMin);
@@ -86,6 +95,8 @@ export function computeForSelection(groupMin){
   };
   const sectionsDsl  = isMultiSection ? buildSectionMap(state.multiSectionRoot.qualifying, gm, false) : null;
   const sectionsHtml = isMultiSection ? buildSectionMap(state.multiSectionRoot.qualifying, gm, true)  : null;
-  state.summary     = assembleSummary({...common, format:'dsl',  sections: sectionsDsl,  body: serializeBody(roi, gm, false)});
-  state.summaryHtml = assembleSummary({...common, format:'html', sections: sectionsHtml, body: serializeBody(roi, gm, true)});
+  const modalsDsl  = state.auxPanels && state.auxPanels.length ? buildSectionMap(state.auxPanels, gm, false) : null;
+  const modalsHtml = state.auxPanels && state.auxPanels.length ? buildSectionMap(state.auxPanels, gm, true)  : null;
+  state.summary     = assembleSummary({...common, format:'dsl',  sections: sectionsDsl,  modals: modalsDsl,  body: serializeBody(roi, gm, false)});
+  state.summaryHtml = assembleSummary({...common, format:'html', sections: sectionsHtml, modals: modalsHtml, body: serializeBody(roi, gm, true)});
 }

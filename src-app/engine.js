@@ -110,24 +110,29 @@ function extractStructuredData(doc){
 // ---------------------------------------------------------------------------
 // UI-library auxiliary panels (Bootstrap modals/offcanvas, popovers, dropdown
 // menus, toasts) are hidden by their stylesheet (transform/translate or a CSS
-// class toggle), not by inline style or aria-hidden — so the checks above miss
-// them entirely. Left alone, these compact, field-dense panels (e.g. an
-// "invite a photographer" offcanvas drawer) can out-score the real page
-// content in ROI scoring. Treat them as hidden too.
+// class toggle), not by inline style or aria-hidden — so the checks below
+// (isHidden) never catch them. They're still real page content though — a
+// certification modal's Continue/Cancel buttons or an "invite a photographer"
+// offcanvas drawer's form fields are things an AI may need to act on — so
+// they must NOT be deleted from the tree. Instead they're excluded from ROI
+// *scoring* only (findROICandidates/findMultiSectionRoot, below), since their
+// compact, field-dense markup would otherwise out-score real page content,
+// and surfaced separately as their own `modals:` block (see findAuxPanels).
 const AUX_PANEL_CLASS = /\b(modal|offcanvas|popover|tooltip|dropdown-menu|toast)\b/i;
 const AUX_PANEL_ROLE = /^(dialog|alertdialog|tooltip|menu)$/i;
-function isAuxPanel(el){
-  if (AUX_PANEL_ROLE.test(el.getAttribute('role')||'')) return true;
-  if ((el.getAttribute('aria-modal')||'').toLowerCase()==='true') return true;
-  if (AUX_PANEL_CLASS.test((el.className||'').toString())) return true;
-  return false;
+// operates on the Tier-2 tree-model node (node.classes/node.attrs), not a raw
+// DOM element — used post-buildTree by ROI/section scoring and findAuxPanels,
+// not during cleanDocument (these panels are deliberately kept in the tree)
+function isAuxPanel(node){
+  if (AUX_PANEL_ROLE.test(node.attrs.role||'')) return true;
+  if ((node.attrs['aria-modal']||'').toLowerCase()==='true') return true;
+  return AUX_PANEL_CLASS.test(node.classes.join(' '));
 }
 function isHidden(el){
   if (el.hasAttribute('hidden')) return true;
   if ((el.getAttribute('aria-hidden')||'').toLowerCase()==='true') return true;
   const style = (el.getAttribute('style')||'').toLowerCase();
   if (/display\s*:\s*none/.test(style) || /visibility\s*:\s*hidden/.test(style)) return true;
-  if (isAuxPanel(el)) return true;
   return false;
 }
 function removeComments(root){
@@ -347,6 +352,12 @@ function fingerprint(node){
 }
 
 function groupChildrenForRepeats(children, groupMin){
+  // modals/offcanvas/popovers are always surfaced separately via the
+  // dedicated `modals:` block (see findAuxPanels), never inline here — without
+  // this, a page with several Bootstrap dialogs as body-level siblings (they
+  // share near-identical wrapper markup) fingerprint-matches them into one
+  // big "repeated list", hijacking ROI/page-type detection for the whole page
+  children = children.filter(c=>!isAuxPanel(c));
   const buckets = new Map();
   children.forEach(c=>{
     const fp = fingerprint(c);
@@ -396,6 +407,10 @@ function findROICandidates(root, groupMin){
   const candidates = [];
   function walk(node){
     if (isChrome(node)) return;
+    // never let a Bootstrap-style modal/offcanvas/popover out-score real page
+    // content just because it's dense (see isAuxPanel above) — it's surfaced
+    // separately via findAuxPanels instead
+    if (isAuxPanel(node)) return;
     // a <select>'s options aren't independently-selectable ROI content
     if (node.tag === 'select') return;
     if (node.children.length >= 3){
@@ -445,8 +460,10 @@ function isQualifyingSection(c){
 function findMultiSectionRoot(root, groupMin){
   let best = null;
   function walk(node){
-    if (isChrome(node) || node.tag === 'select') return;
-    const qualifying = node.children.filter(isQualifyingSection);
+    if (isChrome(node) || isAuxPanel(node) || node.tag === 'select') return;
+    // a modal/offcanvas sibling shouldn't count as one of the dashboard's
+    // widgets either — it's surfaced separately via findAuxPanels
+    const qualifying = node.children.filter(c=>isQualifyingSection(c) && !isAuxPanel(c));
     if (qualifying.length >= 4){
       const groups = groupChildrenForRepeats(node.children, groupMin).filter(g=>g.type==='group');
       const maxGroupSize = groups.reduce((m,g)=>Math.max(m, g.members.length), 0);
@@ -469,7 +486,7 @@ function findMultiSectionRoot(root, groupMin){
   if (!best || best.qualifying.length < 5){
     const byClass = new Map();
     function collect(node){
-      if (isChrome(node) || node.tag === 'select') return;
+      if (isChrome(node) || isAuxPanel(node) || node.tag === 'select') return;
       node.classes.forEach(c=>{
         if (isHashedClass(c)) return;
         if (!byClass.has(c)) byClass.set(c, []);
@@ -496,6 +513,28 @@ function findMultiSectionRoot(root, groupMin){
     });
   }
   return best;
+}
+
+// ---------------------------------------------------------------------------
+// Auxiliary panels — Bootstrap-style modals/offcanvas/popovers/toasts are
+// excluded from ROI scoring (above) so they can't hijack the main extraction
+// target, but their content (a certification dialog's Continue/Cancel
+// buttons, an "invite a photographer" drawer's form fields) is still real
+// and actionable. Surface each one as its own entry rather than silently
+// dropping it. Only the outermost match is kept per nesting chain (e.g. a
+// tooltip nested inside a modal isn't a separate top-level entry).
+// ---------------------------------------------------------------------------
+function findAuxPanels(root){
+  const found = [];
+  function walk(node, insideAux){
+    if (isAuxPanel(node) && !insideAux){
+      found.push(node);
+      insideAux = true;
+    }
+    node.children.forEach(c=>walk(c, insideAux));
+  }
+  walk(root, false);
+  return found;
 }
 
 // ---------------------------------------------------------------------------
@@ -1000,6 +1039,19 @@ function appendRegionDetail(lines, pad, ctx){
   lines.push(pad+'dom_snapshot: |');
   ctx.body.split('\n').forEach(l=> lines.push(pad+'  '+l));
 }
+// Modals/offcanvas/popovers are page-wide overlays, not part of whichever
+// region won ROI/section scoring — so they're appended once, after the main
+// content, regardless of page_type (a login form, a dashboard, and a detail
+// page can each have their own certification dialog or filter drawer).
+function appendModals(lines, ctx){
+  if (!ctx.modals || !ctx.modals.length) return;
+  lines.push('modals:');
+  ctx.modals.forEach(m=>{
+    lines.push(`  - selector: "${m.selector}"`);
+    lines.push(`    label: "${m.label}"`);
+    appendRegionDetail(lines, '    ', m);
+  });
+}
 function assembleSummary(ctx){
   const lines = [];
   if (ctx.format) lines.push(`format: ${ctx.format}`);
@@ -1016,10 +1068,12 @@ function assembleSummary(ctx){
       lines.push(`    hint: "${s.hint}"`);
       appendRegionDetail(lines, '    ', s);
     });
+    appendModals(lines, ctx);
     return lines.join('\n');
   }
   lines.push(`roi_selector: "${ctx.roiSelector}"`);
   appendRegionDetail(lines, '', ctx);
+  appendModals(lines, ctx);
   return lines.join('\n');
 }
 
@@ -1060,6 +1114,7 @@ export {
   detectPageType,
   findROICandidates,
   findMultiSectionRoot,
+  findAuxPanels,
   buildSelectorCandidates,
   buildRelativeSelector,
   nodeLabel,
