@@ -1,0 +1,160 @@
+<!DOCTYPE html>
+<!-- saved from url=(0134)https://realcomp.stats.showingtime.com/infoserv/s-v1/2rMY-O2p?channel=mls&w=306&h=235&segment=Entire%20MLS&metric=cs&userid=FO1432904& -->
+<html><head><meta http-equiv="Content-Type" content="text/html; charset=UTF-8"><script async="" src="./highcharts.tenk.js.download"></script>
+    <title>Closed Sales for Entire MLS</title>
+    
+    <style type="text/css">
+        body {
+            padding: 0;
+            margin: 0;
+            font-family: Arial;
+            font-size: 12px;
+        }        
+    </style>
+    <script src="./jquery.min.js.download"></script>
+    <link rel="stylesheet" type="text/css" href="./style">
+    <script src="./Tenk.Infosparks.Chart.js.download"></script>
+
+
+<script type="text/javascript">
+
+    function numKeys(o) {
+        var res = 0;
+        for (var k in o) {
+            if (o.hasOwnProperty(k)) res++;
+        }
+        return res;
+    }
+
+    function InfoSparksPageRender() {
+        this.InfoSparksViewList = {};
+        this.isStatic = false;
+    }
+
+    function cleanUpView(target) {
+        // If rendering for static reports, clean-up
+        if (window.PageRender.isStatic === true) {
+            // remove "stroke-opacity"
+            var nodes = document.getElementById(target).querySelectorAll('*[stroke-opacity]'), nodeIter, elem, opacity;
+
+            for (nodeIter = 0; nodeIter < nodes.length; nodeIter += 1) {
+                elem = nodes[nodeIter];
+                opacity = elem.getAttribute('stroke-opacity');
+                elem.removeAttribute('stroke-opacity');
+
+                if (opacity === "0.0001") {
+                    elem.removeAttribute('stroke-width');
+                    elem.removeAttribute('stroke');
+                    elem.setAttribute('opacity', 0);
+                }
+            }
+        }
+    }
+
+    InfoSparksPageRender.prototype = {
+        AddView: function(id, fn) {
+            this.InfoSparksViewList[id] = fn;
+        },
+
+        CompleteRender: function(id) {
+            delete this.InfoSparksViewList[id];
+            if (numKeys(this.InfoSparksViewList) === 0) {
+            }
+        },
+
+        RenderAll: function() {
+            for (var id in this.InfoSparksViewList) {
+                var fn = this.InfoSparksViewList[id];
+                if (typeof(fn) === typeof(Function)) {
+                    fn();
+                }
+            }
+        },
+
+        getBackendUrl: function() {
+            return "https://realcomp.stats.showingtime.com/infoserv/";
+        }
+    };
+
+    window.PageRender = new InfoSparksPageRender();
+    
+    $(function () {
+        // Setup so we can run multiple charts
+                
+                onLoadComplete();
+	});
+    
+    // This function is called from above or from when we finished loading a page
+    window.onLoadComplete = function() {
+        setTimeout(function() {
+            window.PageRender.RenderAll();
+        },1);
+    };
+
+</script>
+
+
+
+
+</head>
+    <body>
+            <div style="width: 306px; height: 230px;">
+                
+
+
+
+                
+    <div style="width: 100%; height: 225px;" class="viewContainer" id="container-2rMY-O2p">
+        <div id="target-2rMY-O2p" class="viewTarget" style="width: 100%; height: 201px;" data-highcharts-chart="0"><div class="highcharts-container" id="highcharts-0" style="position: relative; overflow: hidden; width: 306px; height: 201px; text-align: left; line-height: normal; z-index: 0; -webkit-tap-highlight-color: rgba(0, 0, 0, 0); font-family: Arial, &quot;DejaVu Sans&quot;, &quot;Liberation Sans&quot;, Freesans, sans-serif; font-size: 12px;"><svg version="1.1" style="font-family:Arial, &#39;DejaVu Sans&#39;, &#39;Liberation Sans&#39;, Freesans, sans-serif;font-size:12px;" xmlns="http://www.w3.org/2000/svg" width="306" height="201"><desc>Created with @product.name@ @product.version@</desc><defs><clippath id="highcharts-1"><rect x="0" y="0" width="256" height="119"></rect></clippath></defs><rect x="0" y="0" width="306" height="201" rx="5" ry="5" fill="#FFFFFF" class=" highcharts-background"></rect><g class="highcharts-grid" zIndex="1"></g><g class="highcharts-grid" zIndex="1"><path fill="none" d="M 30 41.5 L 286 41.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path><path fill="none" d="M 30 59.5 L 286 59.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path><path fill="none" d="M 30 76.5 L 286 76.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path><path fill="none" d="M 30 93.5 L 286 93.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path><path fill="none" d="M 30 111.5 L 286 111.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path><path fill="none" d="M 30 128.5 L 286 128.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path><path fill="none" d="M 30 145.5 L 286 145.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path><path fill="none" d="M 30 162.5 L 286 162.5" stroke="#B5B5B5" stroke-width="1" zIndex="1" opacity="1"></path></g><g class="highcharts-axis" zIndex="2"><path fill="none" d="M 218 162 L 218 167" stroke="#6E6E6E" stroke-width="2" opacity="1"></path><path fill="none" d="M 38 162 L 38 167" stroke="#6E6E6E" stroke-width="2" opacity="1"></path><path fill="none" d="M 30 162 L 286 162" stroke="#6E6E6E" stroke-width="2" zIndex="7" visibility="visible"></path></g><g class="highcharts-axis" zIndex="2"></g><g class="highcharts-series-group" zIndex="3"><g class="highcharts-series" visibility="visible" zIndex="0.1" transform="translate(30,42) scale(1 1)" clip-path="url(#highcharts-1)"><path fill="none" d="M 7.529411764705882 94.81714285714285 L 22.588235294117645 92.91428571428571 L 37.64705882352941 74.82857142857142 L 52.705882352941174 54.034285714285716 L 67.76470588235294 26.65714285714286 L 82.82352941176471 17.074285714285708 L 97.88235294117646 13.525714285714287 L 112.94117647058823 19.76571428571428 L 128 28.76571428571428 L 143.05882352941177 25.302857142857135 L 158.11764705882354 65.36571428571429 L 173.1764705882353 58.028571428571425 L 188.23529411764704 103.57714285714286 L 203.2941176470588 98.86285714285714 L 218.35294117647058 77.34857142857143 L 233.41176470588235 55.78285714285714 L 248.47058823529412 35.39999999999999" stroke-linejoin="round" stroke-linecap="round" stroke="#032f63" stroke-width="4" zIndex="1"></path><path fill="none" d="M -2.4705882352941178 94.81714285714285 L 7.529411764705882 94.81714285714285 L 22.588235294117645 92.91428571428571 L 37.64705882352941 74.82857142857142 L 52.705882352941174 54.034285714285716 L 67.76470588235294 26.65714285714286 L 82.82352941176471 17.074285714285708 L 97.88235294117646 13.525714285714287 L 112.94117647058823 19.76571428571428 L 128 28.76571428571428 L 143.05882352941177 25.302857142857135 L 158.11764705882354 65.36571428571429 L 173.1764705882353 58.028571428571425 L 188.23529411764704 103.57714285714286 L 203.2941176470588 98.86285714285714 L 218.35294117647058 77.34857142857143 L 233.41176470588235 55.78285714285714 L 248.47058823529412 35.39999999999999 L 258.47058823529414 35.39999999999999" stroke-linejoin="round" visibility="visible" stroke-opacity="0.0001" stroke="rgb(192,192,192)" stroke-width="24" zIndex="2" class=" highcharts-tracker" style=""></path></g><g class="highcharts-markers highcharts-tracker" visibility="visible" zIndex="0.1" transform="translate(30,42) scale(1 1)" style="" clip-path="none"><path fill="#032f63" d="M 52.705882352941174 49.034285714285716 C 59.36588235294117 49.034285714285716 59.36588235294117 59.034285714285716 52.705882352941174 59.034285714285716 C 46.04588235294118 59.034285714285716 46.04588235294118 49.034285714285716 52.705882352941174 49.034285714285716 Z" stroke="#FFFFFF" stroke-width="1" visibility="hidden"></path></g></g><text x="0" y="15" text-anchor="start" class="highcharts-title" zIndex="4" style="color:#274b6d;font-size:16px;font-weight:bold;fill:#274b6d;width:306px;"><tspan x="0">Closed Sales</tspan></text><text x="306" y="196" text-anchor="end" class="highcharts-subtitle" zIndex="4" style="color:#4d759e;fill:#4d759e;width:262px;"><tspan x="306">Entire MLS</tspan></text><g class="highcharts-legend" zIndex="7" transform="translate(109,15)"><g zIndex="1"><g><g class="highcharts-legend-item" zIndex="1" transform="translate(8,3)"><path fill="none" d="M 0 11 L 16 11" stroke="#032f63" stroke-width="4"></path><text x="21" y="15" style="color:#274b6d;font-size:12px;cursor:pointer;font-family:Arial, &#39;DejaVu Sans&#39;, &#39;Liberation Sans&#39;, Freesans, sans-serif;fill:#274b6d;" text-anchor="start" zIndex="2"><tspan x="21">Entire MLS</tspan></text></g></g></g></g><g class="highcharts-axis-labels highcharts-xaxis-labels" zIndex="7"><text x="37.529411764705884" y="182" text-anchor="middle" style="color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="37.529411764705884">1-2025</tspan></text><text x="218.23529411764704" y="182" text-anchor="middle" style="color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="218.23529411764704">1-2026</tspan></text></g><g class="highcharts-axis-labels highcharts-yaxis-labels" zIndex="7"><text x="22" y="168" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">5K</tspan></text><text x="22" y="150.85714285714286" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">6K</tspan></text><text x="22" y="133.71428571428572" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">7K</tspan></text><text x="22" y="116.57142857142856" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">8K</tspan></text><text x="22" y="99.42857142857144" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">9K</tspan></text><text x="22" y="82.28571428571428" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">10K</tspan></text><text x="22" y="65.14285714285714" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">11K</tspan></text><text x="22" y="48" text-anchor="end" style="width:81px;color:#666;cursor:default;font-size:12px;fill:#666;" opacity="1"><tspan x="22">12K</tspan></text></g><g class="highcharts-tooltip" zIndex="8" style="cursor:default;padding:0;white-space:nowrap;" transform="translate(95,61)" opacity="0" visibility="hidden"><rect x="0.5" y="0.5" width="119" height="50" fill="#f7f7f7" rx="0" ry="0" stroke="#032f63" stroke-width="1" anchorX="-11.5" anchorY="35"></rect></g></svg><div class="highcharts-tooltip" style="position: absolute; left: 95px; top: 61px; visibility: hidden;"><span style="position: absolute; white-space: nowrap; font-family: Arial, &quot;DejaVu Sans&quot;, &quot;Liberation Sans&quot;, Freesans, sans-serif; font-size: 12px; color: rgb(51, 51, 51); margin-left: 0px; margin-top: 0px; left: 8px; top: 8px;" zindex="1"><b>April 2025</b><table><tbody><tr><td style="color: #032f63; ">Entire MLS: </td><td style="text-align: right"><b>8,848</b></td></tr></tbody></table></span></div></div></div>
+        <div class="viewFooter">Each data point is one month of activity. Data is from June 22, 2026.</div>
+    </div>
+    <script type="text/javascript">
+        window.PageRender.AddView("2rMY-O2p",function() {
+            var $container = $("#container-2rMY-O2p");
+            var $containerParent = $container.parent();
+            var $containerFooter = $('.viewFooter', $container);
+            var $target = $("#target-2rMY-O2p", $container);
+
+            var parentHeight = $containerParent.height();
+            var childrenHeight = 0;
+            $containerParent.children('div').each(function() {
+                if ($(this).get(0) !== $container.get(0)) {
+                    childrenHeight += $(this).outerHeight(true);
+                }
+            });
+
+
+            $container.height(parentHeight - childrenHeight);
+            $target.height($container.height() - $containerFooter.outerHeight(true));
+
+            // Configuration for the chart
+            var chartConfig = {
+                chartId: "2rMY-O2p",
+                targetElementId: "target-2rMY-O2p",
+                backendServerUrl: window.PageRender.getBackendUrl(),
+                defaultChartParams: {
+                    ev: "jqf6kGKnJc2kpNwl4NYLoJ6IvpwmtUGdOv3uqB7M3p2ZZmi1w8oWn/V8BGnGcQR/L5RZz46qmwe70em9wRasPvSy/9qHjaaWtCVc6JM4LsOWjDSiXrOi2SRZZAX7fQ3p0IheG2qiEnHTP4HafPc6y71VVjChY12q9YKcJP0JqsorDBAsEqouEf7UHaT+VBOLXvKWu82+meGgTk04wWTM3Vldn3Wr4G5PpNgRsqg5a0+QnG9HnVMkNOnJ7PAj//wMV8weEZ1Ii37w/h6CmeWC/P9C4Mn4vbnf",
+                    colorMapping: {"0":0}
+                    }
+            };
+
+            // Initialize the chart
+            var chart = new InfoSparks.Chart(chartConfig, function() {
+
+                cleanUpView("target-2rMY-O2p");
+
+                window.PageRender.CompleteRender("2rMY-O2p");
+            });
+        });
+
+    </script>
+
+
+                <div style="text-align: center; padding: 5px 5px 0px; font-size: 80%;">
+
+                </div>
+            </div>
+    
+
+
+</body></html>
