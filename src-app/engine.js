@@ -76,7 +76,16 @@ function reconstructFromSourceViewer(doc){
   if (!rows.length) return '';
   // textContent already has entities decoded by the parser (&lt; -> <), so
   // this yields the literal original markup, not its escaped representation
-  return rows.map(r => r.textContent).join('\n');
+  const text = rows.map(r => r.textContent).join('\n');
+  // Chrome's view-source rendering pads indentation with literal U+00A0
+  // (non-breaking space) characters, not regular spaces — and the HTML5
+  // tokenizer does NOT treat U+00A0 as valid whitespace between a tag name
+  // and its first attribute. A real page reconstructed this way had ~700
+  // NBSPs; any one landing right after a tag name (e.g. "<header x-data=")
+  // breaks that tag's parsing and cascades — empty <head>, missing <h1>,
+  // whole sections silently swallowed as inert text. Visually identical to
+  // a regular space either way, so normalizing is safe.
+  return text.replace(/ /g, ' ');
 }
 
 // ---------------------------------------------------------------------------
@@ -91,13 +100,27 @@ function reconstructFromSourceViewer(doc){
 // (which check truthiness of `.json`) skip it automatically — it never
 // pollutes the DSL/HTML payload, but pipeline.js can scan for `.error` and
 // route it to the on-disk debug log.
-function extractStructuredData(doc){
+//
+// JSON-LD is found via regex on the raw HTML string, not doc.querySelectorAll
+// — a real-world bug: a single malformed/unbalanced <script> tag earlier in
+// a reconstructed view-source export can put the browser's HTML parser into
+// "raw text" mode, silently swallowing every subsequent tag (head ends up
+// empty, the ld+json script never becomes a real DOM node at all) even
+// though the literal text is still perfectly intact in the source string.
+// Regex on that string sidesteps DOM-parser corruption entirely.
+// __NEXT_DATA__/window.__X__ stay DOM-based — much harder to delimit
+// reliably with regex (arbitrary nested object literals as script content).
+function extractStructuredData(doc, rawHtml){
   const results = [];
   const tryParse = (source, text) => {
     try { results.push({source, json: JSON.parse(text)}); }
     catch(e){ results.push({source, json: null, error: e.message, raw: truncate(text, 500)}); }
   };
-  $all('script[type="application/ld+json"]', doc).forEach(s=> tryParse('JSON-LD', s.textContent));
+  const html = rawHtml != null ? rawHtml : (doc.documentElement ? doc.documentElement.outerHTML : '');
+  const ldJsonRe = /<script[^>]*\btype\s*=\s*["']application\/ld\+json["'][^>]*>([\s\S]*?)<\/script\s*>/gi;
+  let m;
+  while ((m = ldJsonRe.exec(html))) tryParse('JSON-LD', m[1]);
+
   const nextData = doc.getElementById('__NEXT_DATA__');
   if (nextData) tryParse('__NEXT_DATA__', nextData.textContent);
   $all('script[type="application/json"]', doc).forEach(s=>{
@@ -106,8 +129,8 @@ function extractStructuredData(doc){
   });
   $all('script', doc).forEach(s=>{
     if (s.type && s.type !== '' && s.type !== 'text/javascript') return;
-    const m = (s.textContent||'').match(/window\.__(INITIAL_STATE|NUXT|APOLLO_STATE)__\s*=\s*(\{[\s\S]*?\})\s*;?\s*(?:<\/script>|$)/);
-    if (m) tryParse('window.__'+m[1]+'__', m[2]);
+    const m2 = (s.textContent||'').match(/window\.__(INITIAL_STATE|NUXT|APOLLO_STATE)__\s*=\s*(\{[\s\S]*?\})\s*;?\s*(?:<\/script>|$)/);
+    if (m2) tryParse('window.__'+m2[1]+'__', m2[2]);
   });
   return results;
 }
@@ -164,9 +187,24 @@ function cleanDocument(doc, opts){
     STRIP_TAGS.forEach(tag => $all(tag, root).forEach(el=>el.remove()));
     // site-wide chrome (nav/header/footer landmarks) is never the scrape
     // target — remove it outright rather than merely excluding it from ROI
-    // candidacy, otherwise it still clutters whichever larger ancestor wins
-    $all('nav, header, footer, [role="navigation"], [role="banner"], [role="contentinfo"]', root)
+    // candidacy, otherwise it still clutters whichever larger ancestor wins.
+    // <nav> and explicit navigation/banner/contentinfo roles are always
+    // chrome regardless of where they sit.
+    $all('nav, [role="navigation"], [role="banner"], [role="contentinfo"]', root)
       .forEach(el=>{ if (el.isConnected !== false) el.remove(); });
+    // <header>/<footer> are different: per HTML5 semantics they're scoped to
+    // their nearest sectioning ancestor, not always the whole page. A
+    // <header> nested inside <main>/<article>/<section> is a LOCAL section
+    // header — e.g. an article's own <header><h1>Title</h1>...</header>,
+    // the textbook semantic pattern for a blog post's title block — not
+    // site-wide chrome. Blindly stripping those deletes real content (the
+    // page's actual H1, byline, dateline). Only strip ones with no
+    // sectioning ancestor, i.e. genuine page-level chrome.
+    $all('header, footer', root).forEach(el=>{
+      if (el.isConnected === false) return;
+      if (el.closest('main, article, section')) return;
+      el.remove();
+    });
     removeComments(root);
   }
   if (opts.hidden){
@@ -221,7 +259,16 @@ function scoreTree(node){
   const matchText = node.ownText + ' ' + (node.attrs.value||'') + ' ' + (node.attrs.placeholder||'');
 
   let score = 0;
-  if (node.ownText) score += SCORE.hasText;
+  // hasText was a flat per-element bonus regardless of how much text — so a
+  // 700-character article paragraph scored the same +5 as a two-letter
+  // label, and a small cluster of many short labeled links (share-icon
+  // buttons, breadcrumb crumbs) could out-density an entire prose block
+  // just by being split into more elements. Scale with text length (capped,
+  // sub-linear) so substantial running text actually counts as substantial.
+  // Short text — the vast majority of real links/labels/buttons — keeps
+  // essentially its original score, so this only matters for genuine
+  // long-form content.
+  if (node.ownText) score += SCORE.hasText * Math.min(4, 1 + node.ownText.trim().length / 80);
   if (node.attrs.href) score += SCORE.hasHref;
   if (['table','ul','ol'].includes(node.tag) || ['grid','row','listitem'].includes(node.attrs.role)) score += SCORE.tableish;
   if (['input','select','textarea'].includes(node.tag)) score += SCORE.formInput;
@@ -425,18 +472,38 @@ function findROICandidates(root, groupMin){
       const maxGroup = groups.reduce((m,g)=>Math.max(m, g.members.length), 0);
       const ratio = maxGroup / node.children.length;
       const density = node.elementCount ? node.subtreeScore / node.elementCount : 0;
+      // a repeated group of bare, childless leaves (hashtag chips, breadcrumb
+      // crumbs, badge pills — each just one <span> with text) isn't "content
+      // rows" the way repeated cards are. Without this, 8 one-word tag chips
+      // can out-score a real article body that simply doesn't happen to
+      // repeat — found on a real blog page where the tag list became the ROI
+      // instead of the actual article. Each member needs some internal
+      // structure (more than just itself) to earn the repetition bonus.
+      const bestGroup = groups.find(g=>g.members.length===maxGroup);
+      const avgMemberElements = bestGroup ? bestGroup.members.reduce((s,m)=>s+m.elementCount,0)/bestGroup.members.length : 0;
+      const repeatBonusActive = avgMemberElements >= 2;
       // subtreeScore alone is cumulative down the tree, so the document root
       // (which sums every descendant's score) would always out-rank any
       // smaller, more focused container. Normalize by sqrt(elementCount) so a
       // dense, on-topic subtree beats a diffuse ancestor padded with empty
       // wrapper divs, while still crediting nodes with real volume.
-      const densityScore = (density * Math.sqrt(node.elementCount || 1)) * (1 + ratio*repeatWeight);
+      const densityScore = (density * Math.sqrt(node.elementCount || 1)) * (1 + (repeatBonusActive ? ratio*repeatWeight : 0));
       // a flat per-field bonus, not folded into density: a form full of real
       // (non-hidden) inputs is itself a strong ROI signal even when none of
       // its values look like a price/address/bed match (e.g. an open-house
       // time-slot scheduler) — density alone dilutes this away in any form
-      // with more than a couple of wrapper divs per field.
-      const candidateScore = densityScore + node.inputCount * 15;
+      // with more than a couple of wrapper divs per field. But the bonus
+      // must scale with how much of the node IS the form — otherwise any
+      // huge ancestor that merely contains one unrelated input somewhere
+      // deep inside it (e.g. a single comment-box textarea nested inside a
+      // wrapper spanning the whole article+comments+related-posts section)
+      // inherits the same flat bonus as an actual data-entry form, inflating
+      // it past a far smaller, far more focused, genuinely on-topic
+      // container. Found on a real article page where this let the entire
+      // page body out-score the actual <article> region.
+      const inputDensity = node.elementCount ? node.inputCount / node.elementCount : 0;
+      const inputBonus = inputDensity >= 0.15 ? node.inputCount * 15 : 0;
+      const candidateScore = densityScore + inputBonus;
       candidates.push({
         node, ratio, maxGroup, density, candidateScore,
         reason: maxGroup >= groupMin

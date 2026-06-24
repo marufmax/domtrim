@@ -52,6 +52,18 @@ export async function logError(context, error){
   }
 }
 
+// debug-only escape hatch — dumps an arbitrary string to a file in $TEMP so
+// it can be inspected outside the (virtualized, unreliable for large docs)
+// Source tab. The console can't `import()` a bare package name (only the
+// bundler resolves those), so this wraps the already-imported fs functions
+// instead of asking for a fresh import from the console.
+window.__domtrimDumpFile = async function(filename, content){
+  const dir = await tempDir();
+  const path = `${dir}/${filename}`;
+  await writeTextFile(path, content || '');
+  return path;
+};
+
 window.addEventListener('error', e => logError('window.onerror', e.error || e.message));
 window.addEventListener('unhandledrejection', e => logError('unhandledrejection', e.reason));
 

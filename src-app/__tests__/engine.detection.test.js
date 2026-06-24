@@ -40,6 +40,24 @@ describe('detectSourceViewer / reconstructFromSourceViewer', () => {
     const doc = parse('<div>plain page</div>');
     expect(reconstructFromSourceViewer(doc)).toBe('');
   });
+
+  // Regression: a real article page's view-source export had ~700 literal
+  // U+00A0 (non-breaking space) characters — Chrome pads indentation with
+  // NBSP, not regular spaces, in its syntax-highlighted markup. The HTML5
+  // tokenizer does NOT treat U+00A0 as valid whitespace between a tag name
+  // and its attributes, so "<header x-data=...>" breaks that tag's
+  // parsing — <head> ends up empty, <h1> and everything around it gets
+  // swallowed as inert text. Root cause of a long real-world debugging
+  // session that looked like a scoring/detection bug but was actually this.
+  test('NBSP between a tag name and its attribute is normalized, not left to corrupt parsing', () => {
+    const raw = `<header x-data="{}"><h1>Real Title</h1></header>`;
+    const escaped = raw.replace(/</g, '&lt;').replace(/>/g, '&gt;');
+    const doc = parse(`<table><tr><td class="line-content">${escaped}</td></tr></table>`);
+    const reconstructed = reconstructFromSourceViewer(doc);
+    expect(reconstructed).not.toContain(' ');
+    const reparsed = parse(reconstructed);
+    expect(reparsed.querySelector('h1')?.textContent).toBe('Real Title');
+  });
 });
 
 describe('extractStructuredData', () => {
@@ -48,6 +66,31 @@ describe('extractStructuredData', () => {
     const results = extractStructuredData(doc);
     expect(results).toHaveLength(1);
     expect(results[0].source).toBe('JSON-LD');
+    expect(results[0].json.name).toBe('Widget');
+  });
+
+  // Regression: a real-world reconstructed view-source export had an
+  // earlier unbalanced <script> that put the browser's HTML parser into
+  // "raw text" mode, swallowing every subsequent tag — the ld+json script
+  // never became a real DOM node (doc.querySelectorAll found zero), even
+  // though the literal text was still fully intact in the raw HTML string.
+  test('finds JSON-LD via the raw HTML string even when DOM parsing corrupts script discovery', () => {
+    const rawHtml = `<!doctype html><html><head>
+      <script>var x = 1; // an unclosed/malformed script tag upstream
+      <script type="application/ld+json">{"@type":"BlogPosting","headline":"Real Headline"}</script>
+      </head><body><div>content</div></body></html>`;
+    const doc = parse(rawHtml);
+    // confirms the premise: DOM-based discovery genuinely fails here
+    expect(doc.querySelectorAll('script[type="application/ld+json"]').length).toBe(0);
+
+    const results = extractStructuredData(doc, rawHtml);
+    expect(results).toHaveLength(1);
+    expect(results[0].json.headline).toBe('Real Headline');
+  });
+
+  test('without a rawHtml argument, falls back to the live DOM (backward compatible)', () => {
+    const doc = parse('<script type="application/ld+json">{"@type":"Product","name":"Widget"}</script>');
+    const results = extractStructuredData(doc); // no second arg
     expect(results[0].json.name).toBe('Widget');
   });
 

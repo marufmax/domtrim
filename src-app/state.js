@@ -29,6 +29,10 @@ export const state = {
   tokenStrength: 'high', // 'high'|'medium'|'low' — verbosity of the dom_snapshot body, persisted like theme/font
 };
 
+// debug-only escape hatch — lets the console inspect live pipeline state
+// (state.reconstructedHTML, state.candidates, etc.) without re-deriving it
+window.__domtrimState = state;
+
 // Reset to the empty-state shape (paste/drop a new page, or Clear).
 export function resetState(){
   state.rawHTML = '';

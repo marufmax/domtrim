@@ -26,6 +26,7 @@ export function runPipeline(){
 
   const parser = new DOMParser();
   let doc = parser.parseFromString(state.rawHTML, 'text/html');
+  let docSource = state.rawHTML;
 
   // a view-source / devtools-export wrapper isn't the page itself — it's a
   // syntax-highlighted picture of the page's escaped markup (one <tr> per
@@ -39,16 +40,31 @@ export function runPipeline(){
     if (reconstructed.trim()){
       state.reconstructedHTML = reconstructed;
       doc = parser.parseFromString(reconstructed, 'text/html');
+      docSource = reconstructed;
     }
   }
 
   state.docTitle = (doc.querySelector('title')?.textContent || '').trim();
-  state.structured = extractStructuredData(doc);
+  state.structured = extractStructuredData(doc, docSource);
   // engine.js stays Tauri-free, so it can't write the log itself — it just
   // marks failures with `.error`; route any to the on-disk debug log here.
   state.structured.filter(s => s.error).forEach(s =>
     logError(`extractStructuredData (${s.source})`, `${s.error}\nraw: ${s.raw}`)
   );
+  // Defensive diagnostic: structured data came back fully empty (no entries
+  // at all, not even a parse-error one) right after reconstruction. Found
+  // via this exact log once already — a corrupted DOM re-parse (head ends
+  // up empty, scripts get swallowed) that JSON-LD extraction is now immune
+  // to (regex on the raw string), but other doc-based extraction or future
+  // page types could still hit a similar corruption. Cheap, rarely fires.
+  if (state.reconstructedHTML && state.structured.length === 0){
+    logError('diagnostic: empty structured data', JSON.stringify({
+      totalScripts: doc.querySelectorAll('script').length,
+      ldJsonScripts: doc.querySelectorAll('script[type="application/ld+json"]').length,
+      hasHead: !!doc.head,
+      headSnippet: doc.head ? doc.head.innerHTML.slice(0, 800) : null,
+    }, null, 2));
+  }
   const root = cleanDocument(doc, {strip: optStrip, hidden: optHidden});
   const tree = buildTree(root, optCollapse);
   scoreTree(tree);
