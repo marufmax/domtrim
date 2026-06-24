@@ -291,4 +291,41 @@ describe('findMultiSectionRoot', () => {
     scoreTree(tree);
     expect(findMultiSectionRoot(tree, 4)).toBeNull();
   });
+
+  // Regression: a real homepage had 8 distinct sections (hero, recent
+  // articles, events, categories, popular, political, trending, load-more)
+  // that each happened to open with the same generic
+  // "<section><div class="max-w-[1440px] mx-auto px-6"><h2>...</h2>
+  // <div>...</div></div></section>" wrapper. A shallow one-level fingerprint
+  // can't tell them apart, so all 8 false-grouped as one giant "repeated_list",
+  // and even after that's fixed, the dashboard's own <main> (aggregating
+  // every widget's score) was still the single highest-scoring ROI
+  // candidate in the whole document — which the old topScoreShare check
+  // (top candidate vs. whole tree) misread as "one thing dominates the
+  // page", blocking multi_section. Both needed fixing together.
+  test('distinct sections sharing a generic wrapper shape are not false-grouped, and the dashboard root does not block multi_section', () => {
+    const section = (heading, contentHtml) =>
+      `<section class="py-12"><div class="max-w-[1440px] mx-auto px-6"><h2>${heading}</h2><div>${contentHtml}</div></div></section>`;
+    const html = [
+      section('Hero', '<a href="/a"><img src="h.jpg"><div><h1>Headline</h1><p>Deck text</p></div></a>'),
+      section('Recent', '<article><a href="/b"><img src="b.jpg"></a><h3>One</h3><p>Excerpt</p></article><article><a href="/c"><img src="c.jpg"></a><h3>Two</h3><p>Excerpt</p></article>'),
+      section('Events', '<a href="/e1"><div><p>22</p><p>Jun</p></div><div><p>Event one</p><p>Venue</p></div></a><a href="/e2"><div><p>12</p><p>Jun</p></div><div><p>Event two</p><p>Venue</p></div></a>'),
+      section('Categories', '<a href="/cat1"><div><span>Cat one</span><span>26</span></div></a><a href="/cat2"><div><span>Cat two</span><span>11</span></div></a>'),
+      section('Popular', '<div class="cursor-pointer"><a href="/p1"><div><img src="p1.jpg"></div><h3>Pop one</h3></a></div><div class="cursor-pointer"><a href="/p2"><div><img src="p2.jpg"></div><h3>Pop two</h3></a></div>'),
+      section('Political', '<div class="cursor-pointer"><a href="/q1"><div><img src="q1.jpg"></div><h3>Pol one</h3></a></div><div class="cursor-pointer"><a href="/q2"><div><img src="q2.jpg"></div><h3>Pol two</h3></a></div>'),
+      section('Trending', '<div class="cursor-pointer"><a href="/t1"><div><img src="t1.jpg"></div><h3>Tr one</h3></a></div><div class="cursor-pointer"><a href="/t2"><div><img src="t2.jpg"></div><h3>Tr two</h3></a></div>'),
+      section('More', '<article><a href="/m1"><img src="m1.jpg"></a><h3>More one</h3></article><article><a href="/m2"><img src="m2.jpg"></a><h3>More two</h3></article>'),
+    ].join('');
+    const doc = parse(`<main>${html}</main>`);
+    const tree = buildTree(cleanDocument(doc, {strip:true, hidden:true}), true);
+    scoreTree(tree);
+    const main = tree.children[0];
+    const candidates = findROICandidates(tree, 4);
+    const top = candidates[0];
+    expect(top.maxGroup).toBeLessThan(4);
+    const msr = findMultiSectionRoot(tree, 4);
+    expect(msr).not.toBeNull();
+    expect(msr.qualifying.length).toBeGreaterThanOrEqual(5);
+    expect(detectPageType(tree, 4, candidates, msr)).toBe('multi_section');
+  });
 });

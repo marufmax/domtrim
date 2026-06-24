@@ -348,7 +348,21 @@ function detectPageType(tree, groupMin, candidates, multiSectionRoot){
   // to extract. Checked before repeated_list/single_record since those are
   // ROI-candidate-driven and can be fooled by one big widget inside a
   // dashboard (e.g. a 7-link list panel) scoring higher than the rest.
-  if (multiSectionRoot && multiSectionRoot.qualifying.length >= 5 && topScoreShare < 0.45){
+  //
+  // "nothing dominates" has to be measured among the widgets themselves,
+  // not against the whole tree — the dashboard's own container (e.g. a real
+  // homepage's <main>, wrapping a hero + recent articles + events +
+  // categories + popular + trending, each substantial) legitimately
+  // aggregates every widget's score and is almost always the single
+  // highest-scoring ROI candidate in the whole document. Comparing THAT
+  // against the whole tree makes this check fire essentially never on a
+  // real multi-widget page; comparing the largest widget against the
+  // dashboard container it lives in measures the thing the comment
+  // actually describes.
+  const widgetShare = multiSectionRoot && multiSectionRoot.qualifying.length
+    ? Math.max(...multiSectionRoot.qualifying.map(q=>q.elementCount)) / Math.max(multiSectionRoot.node.elementCount, 1)
+    : 1;
+  if (multiSectionRoot && multiSectionRoot.qualifying.length >= 5 && widgetShare < 0.45){
     return 'multi_section';
   }
 
@@ -387,13 +401,28 @@ function detectPageType(tree, groupMin, candidates, multiSectionRoot){
 // otherwise structurally different rows (e.g. a login form's username vs.
 // password vs. submit-button wrapper, all sharing the same wrapper class) get
 // wrongly collapsed into one "repeated" group and hidden from the output.
+// A shallow, one-level shape ("this child is a <div> wrapping [h2, div]")
+// isn't enough to tell two page sections apart when both happen to open
+// with the same generic "<div class="max-w-[1440px] mx-auto px-6"><h2>
+// Heading</h2><div>...content...</div></div>" pattern — a hero banner, an
+// events list, and a category grid all look identical at that depth, even
+// though their actual content (one level further in: a list of date+title
+// links vs. a grid of name+count cards) is completely different. Recurse a
+// few levels so the signature reflects real branching structure, not just
+// the outermost wrapper. Found on a real homepage where the shallow version
+// made 8 distinct sections fingerprint-match as "repeated", swallowing the
+// whole page into one false repeat group.
+function shapeSignature(node, depth){
+  let s = node.tag;
+  if (node.attrs.type) s += ':' + node.attrs.type;
+  if (node.attrs.role) s += ':' + node.attrs.role;
+  if (depth > 0 && node.children.length){
+    s += '(' + node.children.map(c=>shapeSignature(c, depth-1)).join(',') + ')';
+  }
+  return s;
+}
 function childShape(node){
-  return node.children.map(c=>{
-    let s = c.tag;
-    if (c.attrs.type) s += ':' + c.attrs.type;
-    if (c.attrs.role) s += ':' + c.attrs.role;
-    return s;
-  }).join(',');
+  return node.children.map(c=>shapeSignature(c, 4)).join(',');
 }
 function fingerprint(node){
   // Deliberately excludes the node's own class list: a row whose only
