@@ -4,6 +4,7 @@ import { estimateTokens } from '../engine.js';
 import { downloadBlob } from '../clipboard.js';
 import { renderAIPromptMeta } from '../features/ai-prompt.js';
 import { showEmptyState } from '../workspace.js';
+import { computeForSelection } from '../pipeline.js';
 
 export function buildJSONPayload(){
   const data = {
@@ -44,7 +45,32 @@ export function setPayloadEditing(on){
   $('editPayloadBtn').classList.toggle('accent', on);
   $('editPayloadBtn').lastChild.textContent = on ? 'Done' : 'Edit';
   if (on) el.focus();
+  updateStrengthControls();
 }
+
+// ── token strength (High/Medium/Low verbosity of the dom_snapshot body) ──
+function updateStrengthControls(){
+  const locked = state.payloadEditing || state.payloadEdits[state.payloadView] != null;
+  document.querySelectorAll('.ph-strength-btn').forEach(btn=>{
+    btn.classList.toggle('active', btn.dataset.strength === state.tokenStrength);
+    btn.disabled = locked;
+  });
+}
+try{ state.tokenStrength = localStorage.getItem('domtrim-token-strength') || 'high'; }catch(e){}
+updateStrengthControls();
+document.querySelectorAll('.ph-strength-btn').forEach(btn=>{
+  btn.addEventListener('click', ()=>{
+    if (btn.disabled || btn.dataset.strength === state.tokenStrength) return;
+    state.tokenStrength = btn.dataset.strength;
+    try{ localStorage.setItem('domtrim-token-strength', state.tokenStrength); }catch(e){}
+    updateStrengthControls();
+    if (state.rawHTML.trim()){
+      computeForSelection(parseInt($('optGroupMin').value,10)||4);
+      renderPayloadPanel();
+      renderAIPromptMeta();
+    }
+  });
+});
 
 export function lineNumbers(text){
   const n = (text ? text.split('\n').length : 1);
@@ -71,6 +97,7 @@ export function renderPayloadPanel(){
   $('payloadSearchInput').disabled = state.payloadEditing;
   const q = $('payloadSearchInput').value.trim();
   if (!state.payloadEditing && q) runSearch(q); else { searchMatches = []; searchIndex = -1; updateSearchCount(); }
+  updateStrengthControls();
 }
 
 // ── search (within the current payload tab) ─────────────────────────

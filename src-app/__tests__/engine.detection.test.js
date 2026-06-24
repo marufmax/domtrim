@@ -71,10 +71,17 @@ describe('extractStructuredData', () => {
     expect(results[0].json.user).toBe('alice');
   });
 
-  test('malformed JSON is silently skipped, not thrown', () => {
+  test('malformed JSON never throws, and is reported as a visible error entry instead of silently dropped', () => {
+    // a real-world bug: silently dropping parse failures made them
+    // indistinguishable from "no structured data on this page", which is
+    // exactly what made a real page's broken JSON-LD invisible to debug.
     const doc = parse('<script type="application/ld+json">{not valid json</script>');
     expect(() => extractStructuredData(doc)).not.toThrow();
-    expect(extractStructuredData(doc)).toHaveLength(0);
+    const results = extractStructuredData(doc);
+    expect(results).toHaveLength(1);
+    expect(results[0].json).toBeNull();
+    expect(results[0].error).toBeTruthy();
+    expect(results[0].raw).toContain('not valid json');
   });
 
   test('a page with no structured data returns an empty array', () => {

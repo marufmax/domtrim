@@ -26,6 +26,7 @@ export const state = {
   payloadView: 'dsl',
   payloadEdits: {},
   payloadEditing: false,
+  tokenStrength: 'high', // 'high'|'medium'|'low' — verbosity of the dom_snapshot body, persisted like theme/font
 };
 
 // Reset to the empty-state shape (paste/drop a new page, or Clear).

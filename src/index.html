@@ -112,7 +112,15 @@
           <button class="ph-link" id="exportPayloadBtn"><svg class="ico" viewBox="0 0 24 24"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" y1="15" x2="12" y2="3"/></svg>Export</button>
           <button class="ph-link accent" id="copyPayloadBtn"><svg class="ico" viewBox="0 0 24 24"><rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"/></svg>Copy</button>
         </div>
-        <div class="ph-banner empty" id="payloadBanner"></div>
+        <div class="payload-banner-row">
+          <div class="ph-banner empty" id="payloadBanner"></div>
+          <div class="ph-strength" id="payloadStrength">
+            <span class="ph-strength-label">Save</span>
+            <button class="ph-strength-btn active" data-strength="high" title="Maximum token reduction (default)">High</button>
+            <button class="ph-strength-btn" data-strength="medium" title="More text/sample detail kept">Med</button>
+            <button class="ph-strength-btn" data-strength="low" title="Every repeated row shown in full, minimal truncation">Low</button>
+          </div>
+        </div>
         <div class="panel-body code-scroll">
           <div class="code-view">
             <pre class="ln-gutter for-payload" id="payloadLines"></pre>
@@ -157,6 +165,20 @@
   </div><!-- /workspace -->
 
 </div><!-- /app -->
+
+<!-- ERROR LOG -->
+<div id="errorBadge" class="error-badge" style="display:none" title="Errors logged this session">
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12.01" y2="17"/></svg>
+  <span id="errorBadgeCount">0</span>
+</div>
+<div id="errorLogPanel">
+  <div class="sset-hdr"><span class="sset-title">Error Log</span>
+    <button class="ph-link" id="errorLogCopy">Copy</button>
+    <button class="ph-link" id="errorLogClear">Clear</button>
+    <button class="sset-close" id="errorLogClose"><svg width="12" height="12" viewBox="0 0 12 12" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"><line x1="1" y1="1" x2="11" y2="11"/><line x1="11" y1="1" x2="1" y2="11"/></svg></button>
+  </div>
+  <div class="sset-body" id="errorLogList"></div>
+</div>
 
 <!-- COMMAND PALETTE -->
 <div id="cmdpalette">

@@ -82,25 +82,32 @@ function reconstructFromSourceViewer(doc){
 // ---------------------------------------------------------------------------
 // Tier 0 — structured data probe (must run BEFORE script tags are stripped)
 // ---------------------------------------------------------------------------
+// engine.js stays Tauri/DOM-app-free by design (see header comment) — parse
+// failures can't be written to a log file from here. Instead of silently
+// dropping them (the original behavior, which made a real parse failure on
+// a real page indistinguishable from "no structured data present" — exactly
+// what made this bug hard to find), push a visible error entry. It carries
+// `error`/`raw` instead of `json`, so summarizeStructuredFact/appendStructuredFacts
+// (which check truthiness of `.json`) skip it automatically — it never
+// pollutes the DSL/HTML payload, but pipeline.js can scan for `.error` and
+// route it to the on-disk debug log.
 function extractStructuredData(doc){
   const results = [];
-  $all('script[type="application/ld+json"]', doc).forEach(s=>{
-    try { results.push({source:'JSON-LD', json: JSON.parse(s.textContent)}); } catch(e){}
-  });
+  const tryParse = (source, text) => {
+    try { results.push({source, json: JSON.parse(text)}); }
+    catch(e){ results.push({source, json: null, error: e.message, raw: truncate(text, 500)}); }
+  };
+  $all('script[type="application/ld+json"]', doc).forEach(s=> tryParse('JSON-LD', s.textContent));
   const nextData = doc.getElementById('__NEXT_DATA__');
-  if (nextData){
-    try { results.push({source:'__NEXT_DATA__', json: JSON.parse(nextData.textContent)}); } catch(e){}
-  }
+  if (nextData) tryParse('__NEXT_DATA__', nextData.textContent);
   $all('script[type="application/json"]', doc).forEach(s=>{
     if (s.id === '__NEXT_DATA__') return;
-    try { results.push({source: s.id || 'application/json', json: JSON.parse(s.textContent)}); } catch(e){}
+    tryParse(s.id || 'application/json', s.textContent);
   });
   $all('script', doc).forEach(s=>{
     if (s.type && s.type !== '' && s.type !== 'text/javascript') return;
     const m = (s.textContent||'').match(/window\.__(INITIAL_STATE|NUXT|APOLLO_STATE)__\s*=\s*(\{[\s\S]*?\})\s*;?\s*(?:<\/script>|$)/);
-    if (m){
-      try { results.push({source:'window.__'+m[1]+'__', json: JSON.parse(m[2])}); } catch(e){}
-    }
+    if (m) tryParse('window.__'+m[1]+'__', m[2]);
   });
   return results;
 }
@@ -442,6 +449,46 @@ function findROICandidates(root, groupMin){
   walk(root);
   candidates.sort((a,b)=>b.candidateScore - a.candidateScore);
   return candidates.slice(0, 10);
+}
+
+// ---------------------------------------------------------------------------
+// ROI widening for single_record (article/detail) pages — findROICandidates
+// above is tuned to find the densest, most repetitive node, which on a
+// long-form article is almost always narrower than what a reader (or AI)
+// actually wants: it locks onto the tight paragraph block and walks straight
+// past sibling metadata (tags, author bio) that sits just outside it. Widen
+// by walking up the DOM ancestor chain — capped so it can't balloon into
+// "basically the whole page" — stopping as soon as an ancestor introduces a
+// heading not already covered (a good signal we've reached a natural
+// section boundary, e.g. the post-body "About the Author" block).
+// Deliberately NOT used for repeated_list/multi_section/form — those page
+// types already get this scoring right; only single_record has the gap.
+function findNodeByEl(node, el){
+  if (node.el === el) return node;
+  for (const c of node.children){
+    const found = findNodeByEl(c, el);
+    if (found) return found;
+  }
+  return null;
+}
+function widenSingleRecordROI(tree, roiNode){
+  const MAX_MULTIPLIER = 4; // never let the widened ROI exceed 4x the original element count
+  const MAX_LEVELS = 6;
+  let best = roiNode;
+  let currentEl = roiNode.el;
+  for (let i=0; i<MAX_LEVELS; i++){
+    const parentEl = currentEl.parentElement;
+    if (!parentEl || /^(BODY|HTML)$/.test(parentEl.tagName)) break;
+    const parentNode = findNodeByEl(tree, parentEl);
+    if (!parentNode) break; // chrome/aux-panel ancestor not in the candidate tree, or outside it entirely
+    if (parentNode.elementCount > best.elementCount * MAX_MULTIPLIER) break;
+    const heading = parentEl.querySelector('h1, h2, h3');
+    const gainedHeading = heading && !best.el.contains(heading);
+    best = parentNode;
+    currentEl = parentEl;
+    if (gainedHeading) break;
+  }
+  return best;
 }
 
 // ---------------------------------------------------------------------------
@@ -861,23 +908,35 @@ function collectNavigation(node, skip, acc){
 // ---------------------------------------------------------------------------
 // Serializers
 // ---------------------------------------------------------------------------
-function nodeLabel(node){
+// "Token strength" (Settings/payload tab) controls only how much text/sample
+// detail survives in the dom_snapshot body — never which fields/selectors/
+// ROI get chosen, that's analysis, not verbosity. `high` reproduces the
+// exact original truncation numbers, so the default behavior is unchanged.
+const VERBOSITY_PROFILES = {
+  high:   {textMax:200,      hrefMax:40,       sampleCount:3, sampleMax:80,  collapseRepeats:true},
+  medium: {textMax:600,      hrefMax:80,       sampleCount:6, sampleMax:160, collapseRepeats:true},
+  low:    {textMax:Infinity, hrefMax:Infinity, sampleCount:0, sampleMax:0,   collapseRepeats:false},
+};
+function nodeLabel(node, profile){
+  const textMax = profile && profile.textMax!=null ? profile.textMax : 200;
+  const hrefMax = profile && profile.hrefMax!=null ? profile.hrefMax : 40;
   let label = node.tag;
   if (node.id) label += '#'+node.id;
   // generated/hashed classes are omitted from the DSL label (not deleted from the node — see buildSelectorCandidates)
   const stableClasses = node.classes.filter(c=>!isHashedClass(c));
   if (stableClasses.length) label += '.'+stableClasses.slice(0,3).join('.');
   const bits = [];
-  if (node.attrs.href) bits.push(`href="${truncate(node.attrs.href,40)}"`);
+  if (node.attrs.href) bits.push(`href="${truncate(node.attrs.href,hrefMax)}"`);
   if (node.attrs.role) bits.push(`role="${node.attrs.role}"`);
   if (node.attrs.type) bits.push(`type="${node.attrs.type}"`);
   let line = label;
   if (bits.length) line += ' ' + bits.join(' ');
-  if (node.ownText) line += ` "${truncate(node.ownText,200)}"`;
+  if (node.ownText) line += ` "${truncate(node.ownText,textMax)}"`;
   return line;
 }
-function serializeDSL(node, depth, groupMin){
+function serializeDSL(node, depth, groupMin, profile){
   depth = depth||0;
+  profile = profile || VERBOSITY_PROFILES.high;
   const indent = '  '.repeat(depth);
   const groups = groupChildrenForRepeats(node.children, groupMin);
   let out = '';
@@ -891,29 +950,40 @@ function serializeDSL(node, depth, groupMin){
       return;
     }
     if (item.type==='single'){
-      out += indent + nodeLabel(item.node) + '\n';
-      out += serializeDSL(item.node, depth+1, groupMin);
-    } else {
-      out += indent + nodeLabel(item.members[0]) + ` [×${item.members.length}]\n`;
-      out += serializeDSL(item.members[0], depth+1, groupMin);
-      if (item.members.length>1){
-        out += indent + `  …${item.members.length-1} more, same structure (selector: ${buildRelativeSelector(item.members[0].el)})\n`;
-      }
-      // member[0] is just whichever row happened to sort first — on a real
-      // page that's frequently a blank/placeholder row (e.g. an empty source
-      // line, an ad slot, a "no data" row), so its structural shape alone can
-      // look meaningless even though the OTHER 40,000 members carry real
-      // content. Scan forward for a few non-blank rows and show their actual
-      // text, so the AI sees real values instead of just an empty skeleton.
+      out += indent + nodeLabel(item.node, profile) + '\n';
+      out += serializeDSL(item.node, depth+1, groupMin, profile);
+      return;
+    }
+    // at low strength, no member is collapsed away — every row is shown in
+    // full instead of one sample + "…N more" + a 3-line text digest
+    if (!profile.collapseRepeats){
+      item.members.forEach(m=>{
+        out += indent + nodeLabel(m, profile) + '\n';
+        out += serializeDSL(m, depth+1, groupMin, profile);
+      });
+      return;
+    }
+    out += indent + nodeLabel(item.members[0], profile) + ` [×${item.members.length}]\n`;
+    out += serializeDSL(item.members[0], depth+1, groupMin, profile);
+    if (item.members.length>1){
+      out += indent + `  …${item.members.length-1} more, same structure (selector: ${buildRelativeSelector(item.members[0].el)})\n`;
+    }
+    // member[0] is just whichever row happened to sort first — on a real
+    // page that's frequently a blank/placeholder row (e.g. an empty source
+    // line, an ad slot, a "no data" row), so its structural shape alone can
+    // look meaningless even though the OTHER 40,000 members carry real
+    // content. Scan forward for a few non-blank rows and show their actual
+    // text, so the AI sees real values instead of just an empty skeleton.
+    if (profile.sampleCount > 0){
       const scanLimit = Math.min(item.members.length, 50);
       const textSamples = [];
-      for (let i=0; i<scanLimit && textSamples.length<3; i++){
+      for (let i=0; i<scanLimit && textSamples.length<profile.sampleCount; i++){
         const t = (item.members[i].fullText||'').trim();
         if (t) textSamples.push(t);
       }
       if (textSamples.length){
         out += indent + 'samples:\n';
-        textSamples.forEach(t=>{ out += indent + `  - "${truncate(t, 80)}"\n`; });
+        textSamples.forEach(t=>{ out += indent + `  - "${truncate(t, profile.sampleMax)}"\n`; });
       }
     }
   });
@@ -930,23 +1000,32 @@ function openTag(node){
   tag += '>';
   return tag;
 }
-function serializeHTML(node, depth, groupMin){
+function serializeHTML(node, depth, groupMin, profile){
   depth = depth||0;
+  profile = profile || VERBOSITY_PROFILES.high;
   const indent = '  '.repeat(depth);
   const groups = groupChildrenForRepeats(node.children, groupMin);
   let html = '';
   groups.forEach(item=>{
     if (item.type==='single'){
       html += indent + openTag(item.node) + (item.node.ownText ? escapeHtml(item.node.ownText) : '') + '\n';
-      html += serializeHTML(item.node, depth+1, groupMin);
+      html += serializeHTML(item.node, depth+1, groupMin, profile);
       html += indent + `</${item.node.tag}>\n`;
-    } else {
-      const sample = item.members[0];
-      html += indent + openTag(sample) + (sample.ownText ? escapeHtml(sample.ownText) : '') + '\n';
-      html += serializeHTML(sample, depth+1, groupMin);
-      html += indent + `</${sample.tag}>\n`;
-      if (item.members.length>1) html += indent + `<!-- ${item.members.length-1} more ${sample.tag}, same structure -->\n`;
+      return;
     }
+    if (!profile.collapseRepeats){
+      item.members.forEach(m=>{
+        html += indent + openTag(m) + (m.ownText ? escapeHtml(m.ownText) : '') + '\n';
+        html += serializeHTML(m, depth+1, groupMin, profile);
+        html += indent + `</${m.tag}>\n`;
+      });
+      return;
+    }
+    const sample = item.members[0];
+    html += indent + openTag(sample) + (sample.ownText ? escapeHtml(sample.ownText) : '') + '\n';
+    html += serializeHTML(sample, depth+1, groupMin, profile);
+    html += indent + `</${sample.tag}>\n`;
+    if (item.members.length>1) html += indent + `<!-- ${item.members.length-1} more ${sample.tag}, same structure -->\n`;
   });
   return html;
 }
@@ -955,11 +1034,12 @@ function serializeHTML(node, depth, groupMin){
 // a bare <code>/<p> with just text, no child elements) always serializes to
 // '' in both formats. Fall back to the node's own tag+text so leaf ROIs/
 // sections still show their content instead of a blank dom_snapshot.
-function serializeBody(node, groupMin, htmlMode){
-  if (node.children.length) return htmlMode ? serializeHTML(node, 0, groupMin) : serializeDSL(node, 0, groupMin);
+function serializeBody(node, groupMin, htmlMode, profile){
+  profile = profile || VERBOSITY_PROFILES.high;
+  if (node.children.length) return htmlMode ? serializeHTML(node, 0, groupMin, profile) : serializeDSL(node, 0, groupMin, profile);
   if (!node.ownText && !node.fullText) return '';
   const text = node.ownText || node.fullText;
-  return htmlMode ? `${openTag(node)}${escapeHtml(text)}</${node.tag}>` : nodeLabel(node);
+  return htmlMode ? `${openTag(node)}${escapeHtml(text)}</${node.tag}>` : nodeLabel(node, profile);
 }
 
 // ---------------------------------------------------------------------------
@@ -972,9 +1052,12 @@ function serializeBody(node, groupMin, htmlMode){
 // each section through the same field-detection/serialization treatment a
 // single-ROI page gets, so every widget's full detail is inline and no
 // region needs to be hand-picked just to find out what's inside it.
-function buildSectionMap(nodes, groupMin, htmlMode){
+function buildSectionMap(nodes, groupMin, htmlMode, profile){
   return nodes.map(node=>{
     const selector = buildSelectorCandidates(node.el).primary.selector;
+    // label is a one-line section title, not the dom_snapshot body — always
+    // the default truncation regardless of strength, so the sections: list
+    // itself doesn't change shape between High/Medium/Low.
     const label = truncate(nodeLabel(node), 70);
     const groups = groupChildrenForRepeats(node.children, groupMin).filter(g=>g.type==='group');
     const maxGroup = groups.reduce((m,g)=>Math.max(m, g.members.length), 0);
@@ -997,7 +1080,7 @@ function buildSectionMap(nodes, groupMin, htmlMode){
     const tableFacts = detectTableFacts(sampleNode);
     mergeTableFacts(fields, tableFacts);
     const formFields = collectFormFields(node);
-    const body = serializeBody(node, groupMin, htmlMode);
+    const body = serializeBody(node, groupMin, htmlMode, profile);
 
     const skip = repeatMemberEls(repeat);
     const title = extractTitle(node, skip);
@@ -1080,11 +1163,50 @@ function appendModals(lines, ctx){
     appendRegionDetail(lines, '    ', m);
   });
 }
+// Schema.org JSON-LD/__NEXT_DATA__/etc. blobs are extracted document-wide,
+// before ROI selection ever runs — so they carry title/author/date/tags
+// even when the chosen ROI is much narrower than the whole article (e.g. a
+// blog post's <h1> lives in a page-wide <header>, never a descendant of the
+// dense paragraph block that wins ROI scoring). Surfacing them here closes
+// that gap for any page that ships structured data, independent of layout.
+const STRUCTURED_SKIP_TYPES = ['BreadcrumbList', 'WebSite', 'SiteNavigationElement'];
+function summarizeStructuredFact(json){
+  const type = json['@type'];
+  if (!type || STRUCTURED_SKIP_TYPES.includes(type)) return null;
+  const title = json.headline || json.name || json.title;
+  const author = json.author ? (typeof json.author === 'string' ? json.author : json.author.name) : null;
+  const date = json.datePublished || json.dateCreated || json.uploadDate;
+  const keywords = Array.isArray(json.keywords) ? json.keywords
+    : (typeof json.keywords === 'string' ? json.keywords.split(',').map(s=>s.trim()).filter(Boolean) : null);
+  const fact = {type};
+  if (title) fact.title = truncate(String(title), 120);
+  if (author) fact.author = String(author);
+  if (date) fact.date = String(date);
+  if (json.description) fact.description = truncate(String(json.description), 200);
+  if (keywords && keywords.length) fact.keywords = keywords.slice(0, 10);
+  // a bare {"@type": "X"} with nothing else useful isn't worth a line
+  return Object.keys(fact).length > 1 ? fact : null;
+}
+function appendStructuredFacts(lines, structured){
+  if (!structured || !structured.length) return;
+  const facts = structured.map(s => s.json ? summarizeStructuredFact(s.json) : null).filter(Boolean);
+  if (!facts.length) return;
+  lines.push('structured_data:');
+  facts.forEach(f=>{
+    lines.push(`  - type: ${f.type}`);
+    if (f.title) lines.push(`    title: "${f.title}"`);
+    if (f.author) lines.push(`    author: "${f.author}"`);
+    if (f.date) lines.push(`    date: "${f.date}"`);
+    if (f.description) lines.push(`    description: "${f.description}"`);
+    if (f.keywords) lines.push(`    keywords: [${f.keywords.map(k=>`"${k}"`).join(', ')}]`);
+  });
+}
 function assembleSummary(ctx){
   const lines = [];
   if (ctx.format) lines.push(`format: ${ctx.format}`);
   if (ctx.sourceNote) lines.push(`source_note: "${ctx.sourceNote}"`);
   lines.push(`page_type: ${ctx.pageType}`);
+  appendStructuredFacts(lines, ctx.structured);
   if (ctx.pageType === 'multi_section' && ctx.sections && ctx.sections.length){
     // no single region represents this page — emit full detail for every
     // section (not just a hint), so the AI never has to guess at a widget's
@@ -1129,6 +1251,7 @@ function collectAllPatterns(node, groupMin){
 // Public API
 // ---------------------------------------------------------------------------
 export {
+  VERBOSITY_PROFILES,
   estimateTokens,
   truncate,
   escapeHtml,
@@ -1141,6 +1264,7 @@ export {
   scoreTree,
   detectPageType,
   findROICandidates,
+  widenSingleRecordROI,
   findMultiSectionRoot,
   findAuxPanels,
   buildSelectorCandidates,

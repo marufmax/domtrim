@@ -3,6 +3,7 @@
 // Every imported module wires its own DOM listeners on import, mirroring
 // the original inline <script> which ran top-to-bottom at the bottom of
 // <body> (so all markup already exists by the time these run).
+import './debug-log.js';
 import './sidebar.js';
 import './features/settings.js';
 import './features/resize.js';

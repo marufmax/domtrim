@@ -2,14 +2,15 @@ import { $ } from './dom.js';
 import { state } from './state.js';
 import { showWorkspace } from './workspace.js';
 import { renderAllPanels } from './render/index.js';
+import { logError } from './debug-log.js';
 import {
   estimateTokens, detectSourceViewer, reconstructFromSourceViewer,
   extractStructuredData, cleanDocument, buildTree, scoreTree,
-  findROICandidates, findMultiSectionRoot, findAuxPanels, detectPageType,
+  findROICandidates, widenSingleRecordROI, findMultiSectionRoot, findAuxPanels, detectPageType,
   detectDominantRepeat, detectFields, detectTableFacts, mergeTableFacts,
   collectFormFields, buildSelectorCandidates, extractTitle, extractIcon,
   collectActions, collectEntities, collectNavigation, repeatMemberEls,
-  buildSectionMap, serializeBody, assembleSummary,
+  buildSectionMap, serializeBody, assembleSummary, VERBOSITY_PROFILES,
 } from './engine.js';
 
 export function runPipeline(){
@@ -43,6 +44,11 @@ export function runPipeline(){
 
   state.docTitle = (doc.querySelector('title')?.textContent || '').trim();
   state.structured = extractStructuredData(doc);
+  // engine.js stays Tauri-free, so it can't write the log itself — it just
+  // marks failures with `.error`; route any to the on-disk debug log here.
+  state.structured.filter(s => s.error).forEach(s =>
+    logError(`extractStructuredData (${s.source})`, `${s.error}\nraw: ${s.raw}`)
+  );
   const root = cleanDocument(doc, {strip: optStrip, hidden: optHidden});
   const tree = buildTree(root, optCollapse);
   scoreTree(tree);
@@ -63,6 +69,12 @@ export function runPipeline(){
     (p.fullText||'').trim().length > 15 || p.inputCount > 0 || collectActions(p, null).length > 0
   );
   state.pageType = detectPageType(tree, groupMin, state.candidates, state.multiSectionRoot);
+  // widen AFTER classification (detectPageType needs the original, narrow
+  // scoring) — only single_record gets this; repeated_list/multi_section/
+  // form already pick the right scope for their shape.
+  if (state.pageType === 'single_record' && state.candidates.length){
+    state.candidates[0] = {...state.candidates[0], node: widenSingleRecordROI(tree, state.candidates[0].node)};
+  }
   state.candidateIdx = 0;
   computeForSelection(groupMin);
   showWorkspace();
@@ -90,13 +102,15 @@ export function computeForSelection(groupMin){
     roiSelector: buildSelectorCandidates(roi.el).primary.selector,
     fields: state.fields, repeat: state.repeat,
     tableFacts: state.tableFacts, formFields: state.formFields, sourceNote,
+    structured: state.structured,
     title: extractTitle(roi, skip), icon: extractIcon(roi, skip),
     actions: collectActions(roi, skip), entities: collectEntities(roi, skip), navigation: collectNavigation(roi, skip)
   };
-  const sectionsDsl  = isMultiSection ? buildSectionMap(state.multiSectionRoot.qualifying, gm, false) : null;
-  const sectionsHtml = isMultiSection ? buildSectionMap(state.multiSectionRoot.qualifying, gm, true)  : null;
-  const modalsDsl  = state.auxPanels && state.auxPanels.length ? buildSectionMap(state.auxPanels, gm, false) : null;
-  const modalsHtml = state.auxPanels && state.auxPanels.length ? buildSectionMap(state.auxPanels, gm, true)  : null;
-  state.summary     = assembleSummary({...common, format:'dsl',  sections: sectionsDsl,  modals: modalsDsl,  body: serializeBody(roi, gm, false)});
-  state.summaryHtml = assembleSummary({...common, format:'html', sections: sectionsHtml, modals: modalsHtml, body: serializeBody(roi, gm, true)});
+  const profile = VERBOSITY_PROFILES[state.tokenStrength] || VERBOSITY_PROFILES.high;
+  const sectionsDsl  = isMultiSection ? buildSectionMap(state.multiSectionRoot.qualifying, gm, false, profile) : null;
+  const sectionsHtml = isMultiSection ? buildSectionMap(state.multiSectionRoot.qualifying, gm, true,  profile) : null;
+  const modalsDsl  = state.auxPanels && state.auxPanels.length ? buildSectionMap(state.auxPanels, gm, false, profile) : null;
+  const modalsHtml = state.auxPanels && state.auxPanels.length ? buildSectionMap(state.auxPanels, gm, true,  profile) : null;
+  state.summary     = assembleSummary({...common, format:'dsl',  sections: sectionsDsl,  modals: modalsDsl,  body: serializeBody(roi, gm, false, profile)});
+  state.summaryHtml = assembleSummary({...common, format:'html', sections: sectionsHtml, modals: modalsHtml, body: serializeBody(roi, gm, true, profile)});
 }
