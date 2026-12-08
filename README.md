@@ -22,7 +22,7 @@ can act on the page without choking on the full DOM.
 ## Setup
 
 ```bash
-git clone git@gitlab.com:MarufAlom1/domtrim.git
+git clone git@github.com:marufmax/domtrim.git
 cd domtrim
 npm ci
 ```
